@@ -203,6 +203,11 @@ struct PrototypeSettingsView: View {
                         Button("Share report", action: shareReport)
                     }
                 }
+
+                DisplaySettingsSection()
+                UnitsSettingsSection()
+                DeveloperSettingsSection()
+                AboutSettingsSection()
             }
             .navigationTitle("Settings")
             .sheet(isPresented: $showingConnection) {

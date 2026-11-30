@@ -1,0 +1,95 @@
+# Builds an UNSIGNED Doc Otto .ipa on a GitHub-hosted Mac so team members
+# without a Mac can install it on an iPhone from Windows with Sideloadly
+# (which signs it with their own Apple ID). See DocOtto/App/iOS/README.md.
+#
+# macOS runner minutes count more heavily against GitHub's free allowance,
+# so this only runs when iOS code changes or when started by hand.
+name: iOS unsigned IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_tests:
+        description: "Also run unit tests in the iOS Simulator (uses more minutes)"
+        type: boolean
+        default: false
+  push:
+    paths:
+      - "DocOtto/App/iOS/**"
+      - "DocOtto/App/Diagnostics/**"
+      - ".github/workflows/ios-ipa.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build unsigned IPA
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build app (no code signing)
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project DocOtto/App/iOS/DocOtto.xcodeproj \
+            -scheme DocOtto \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          APP="build/Build/Products/Release-iphoneos/DocOtto.app"
+          test -d "$APP"
+          mkdir -p ipa/Payload
+          cp -R "$APP" ipa/Payload/
+          cd ipa
+          zip -qry "DocOtto-unsigned-${GITHUB_SHA::7}.ipa" Payload
+          ls -lh *.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: DocOtto-unsigned-ipa
+          path: ipa/*.ipa
+          retention-days: 14
+
+      - name: Run unit tests in Simulator
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_tests }}
+        run: |
+          set -euo pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          for runtime, items in sorted(devices.items(), reverse=True):
+              if "iOS" in runtime:
+                  for d in items:
+                      if d["name"].startswith("iPhone"):
+                          print(d["udid"]); sys.exit(0)
+          sys.exit("No iPhone simulator found")
+          ')
+          xcodebuild \
+            -project DocOtto/App/iOS/DocOtto.xcodeproj \
+            -scheme DocOtto \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -derivedDataPath build-tests \
+            CODE_SIGNING_ALLOWED=NO \
+            test

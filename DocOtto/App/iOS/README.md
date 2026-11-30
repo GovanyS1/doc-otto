@@ -149,6 +149,30 @@ is still parsed, within the framing size limit. Reports may contain a VIN and
 local network details; sharing is an explicit user action. There is no saved scan
 history in this prototype. Only the configured endpoint is retained in preferences.
 
+## Settings and central database demo
+
+The **Settings** tab adds Display (appearance, keep screen awake), Units
+(mph/km/h, °F/°C with a live preview), Developer, and About/reset sections.
+Preferences are stored in `UserDefaults` (`AppSettings.swift`).
+
+**Settings > Developer > Central database** is the Swift version of
+`DocOtto/Prototypes/Database demo.py`. Paste the Supabase publishable key
+(dashboard → **Connect**), tap **Save key**, then **Save a test row** to insert
+into `public.demo` and read back the 10 newest rows. The key is stored only in
+the device Keychain; alternatively set a `SUPABASE_KEY` environment variable in
+a local, unshared copy of the Xcode scheme. Never commit the key.
+
+## Installing from Windows (no Mac)
+
+The **iOS unsigned IPA** GitHub Actions workflow builds the app on a
+GitHub-hosted Mac whenever iOS code is pushed (or from **Actions → iOS unsigned
+IPA → Run workflow**). Download the `DocOtto-unsigned-ipa` artifact from the
+run, unzip it, and install the `.ipa` with **Sideloadly** on Windows using your
+own Apple ID. Sideloadly needs Apple's iTunes and iCloud installers from Apple's
+website (not the Microsoft Store versions). With a free Apple ID, enable
+Developer Mode on the iPhone, trust the certificate under **Settings > General >
+VPN & Device Management**, and reinstall every 7 days.
+
 ## Implementation
 
 | Location | Responsibility |

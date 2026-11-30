@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct DocOttoApp: App {
     @StateObject private var model = ScanViewModel()
+    @StateObject private var settings = AppSettings()
     @Environment(\.scenePhase) private var scenePhase
     @State private var selectedTab: AppTab = .scan
 
@@ -36,6 +37,9 @@ struct DocOttoApp: App {
                 // SwiftUI supplies the native floating Liquid Glass tab bar on
                 // iOS 26+ and a standard system tab bar on earlier versions.
                 .tint(OttoTheme.accent)
+                .environmentObject(settings)
+                .preferredColorScheme(settings.appearance.colorScheme)
+                .onAppear { settings.applyScreenAwake() }
                 .onChange(of: scenePhase) { phase in
                     // A permission alert makes the app inactive; only backgrounding
                     // ends a scan, so the Local Network prompt can be answered.
