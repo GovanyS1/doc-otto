@@ -11,3 +11,5 @@ Before mobile implementation, a [Windows MHD experiment](DocOtto/Prototypes/Wind
 Shared native diagnostic logic is in [DocOtto/App/Diagnostics](DocOtto/App/Diagnostics/README.md). This Swift package contains ENET Wi-Fi and configurable BLE/ELM327 CAN transports plus a raw UDS engine-fault reader. It remains independent of the app UI. The BLE adapter profile, vehicle CAN route, and physical iPhone operation remain unverified.
 
 The same initial diagnostic logic is also available for [Android](DocOtto/App/AndroidDiagnostics/README.md), using a dependency-free Java core and an Android BLE library. It includes no UI or APK. JVM tests and Android API source compilation do not establish physical-device or vehicle compatibility.
+
+The [Android app](DocOtto/App/Android/README.md) in `DocOtto/App/Android` mirrors the iOS tabs and Settings screen, runs a labeled demo scan through the shared Android diagnostic library, and includes the central database demo. GitHub Actions builds an installable debug APK.

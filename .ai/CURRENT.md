@@ -73,3 +73,7 @@ Before production mobile integration:
 ## 2026-10-30 local iOS generic-scanner work
 
 Implemented a new generic SAE J1979 / ELM327 read-only scan layer (automatic adapter protocol selection, probe, optional VIN, stored/pending/permanent codes) and separate persisted Wi-Fi TCP / discovered BLE GATT choices in the native iOS project. Kept BMW ENET as the separate advanced Wi-Fi selection. UI displays standard DTCs with status categories, with appropriate Local Network and Bluetooth permission descriptions. Added simulator-safe demo and generic protocol tests. Physical scanner/vehicle validation remains pending; no commit or push requested.
+
+## 2026-12-01 Android app shell
+
+Added `DocOtto/App/Android`, a Kotlin/Compose app that includes the `AndroidDiagnostics` `:core`/`:ble` modules from source. It has Scan (demo via simulated `DmeTransport`), Live/History placeholders, Settings (appearance, keep awake, units, reset) and a Supabase central-database demo (key stored on device only). `.github/workflows/android-apk.yml` builds the debug APK and runs unit tests. BLE scanning is not wired up; no adapter profile is bundled. Not yet verified on a physical Android device.

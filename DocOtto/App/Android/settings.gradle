@@ -1,0 +1,29 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+plugins {
+    // Downloads JDK 17 automatically for the shared diagnostics module's toolchain.
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '0.8.0'
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = 'DocOttoAndroid'
+
+include ':app'
+
+// Reuse the existing diagnostic library modules in ../AndroidDiagnostics.
+include ':core', ':ble'
+project(':core').projectDir = file('../AndroidDiagnostics/core')
+project(':ble').projectDir = file('../AndroidDiagnostics/ble')
