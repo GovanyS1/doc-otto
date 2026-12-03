@@ -4,6 +4,7 @@ import SwiftUI
 struct DocOttoApp: App {
     @StateObject private var model = ScanViewModel()
     @StateObject private var settings = AppSettings()
+    @StateObject private var history = ScanHistoryStore()
     @Environment(\.scenePhase) private var scenePhase
     @State private var selectedTab: AppTab = .scan
 
@@ -22,11 +23,7 @@ struct DocOttoApp: App {
                 .tabItem { Label("Live", systemImage: "speedometer") }
                 .tag(AppTab.live)
 
-                UpcomingTabView(
-                    title: "Scan History",
-                    symbol: "clock.arrow.circlepath",
-                    detail: "Saved scans and previous diagnostic results will appear here."
-                )
+                HistoryView(history: history)
                 .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
                 .tag(AppTab.history)
 
@@ -40,6 +37,16 @@ struct DocOttoApp: App {
                 .environmentObject(settings)
                 .preferredColorScheme(settings.appearance.colorScheme)
                 .onAppear { settings.applyScreenAwake() }
+                // Save every finished scan to History.
+                .onChange(of: model.result) { scan in
+                    guard let scan else { return }
+                    history.record(date: scan.finishedAt, codes: scan.faultRead.faults.map(\.code),
+                                   sample: model.isDemo)
+                }
+                .onChange(of: model.genericResult) { scan in
+                    guard let scan else { return }
+                    history.record(date: scan.finishedAt, codes: scan.codes.map(\.code), sample: model.isDemo)
+                }
                 .onChange(of: scenePhase) { phase in
                     // A permission alert makes the app inactive; only backgrounding
                     // ends a scan, so the Local Network prompt can be answered.

@@ -173,6 +173,16 @@ website (not the Microsoft Store versions). With a free Apple ID, enable
 Developer Mode on the iPhone, trust the certificate under **Settings > General >
 VPN & Device Management**, and reinstall every 7 days.
 
+## History (historical data analytics)
+
+The **History** tab is a bare-minimum version of the Prototype document's flow:
+pick **Chart** (one reading over time) or **Text** (each scan session). Chart →
+**Chart options** (reading + 7D/30D/90D/1Y) → **Report** with average, highest,
+lowest and a Swift Charts line chart. Text → **Scan sessions**, newest first. Every
+finished scan is saved on the device (`HistoryData.swift`). Readings are labeled sample
+data ("Explore with sample history") until live drives are logged. No AI analysis,
+export or cloud sync yet.
+
 ## Implementation
 
 | Location | Responsibility |
