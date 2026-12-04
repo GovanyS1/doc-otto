@@ -43,7 +43,7 @@ private sealed interface ScanState {
 }
 
 @Composable
-fun ScanScreen(modifier: Modifier = Modifier) {
+fun ScanScreen(history: ScanHistoryStore, modifier: Modifier = Modifier) {
     var state by remember { mutableStateOf<ScanState>(ScanState.Idle) }
     val scope = rememberCoroutineScope()
 
@@ -84,6 +84,7 @@ fun ScanScreen(modifier: Modifier = Modifier) {
                         val scan = withContext(Dispatchers.IO) {
                             DmeReader { DemoTransport() }.scan("Demo vehicle (sample data)")
                         }
+                        history.record(scan, sample = true)
                         ScanState.Done(scan)
                     } catch (e: Exception) {
                         ScanState.Failed(e.message ?: e.javaClass.simpleName)

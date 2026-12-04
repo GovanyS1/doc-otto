@@ -7,7 +7,14 @@ library in `../AndroidDiagnostics` (`:core` and `:ble`) directly from source.
 - **Scan:** a clearly labeled demo runs the real shared parser (`DmeReader` → `Uds`)
   against a simulated adapter (`DemoTransport.kt`). Bluetooth scanning is not wired
   up yet, because no supported adapter/GATT profile or vehicle CAN route has been chosen.
-- **Live / History:** placeholders.
+- **History (bare-minimum historical data analytics):** follows the Prototype
+  document. Pick **Chart** (one reading over time) or **Text** (each scan session).
+  Chart → **Chart options** (reading + 7D/30D/90D/1Y) → **Report** with average,
+  highest, lowest and a line chart. Text → **Scan sessions**, newest first, with
+  session and code counts. Demo scans are saved on the phone (`HistoryData.kt`). Readings
+  are labeled sample data until live drives are logged. No AI analysis, export or cloud
+  sync yet.
+- **Live:** placeholder.
 - **Settings (Use Case 6):** appearance (System/Light/Dark), keep screen awake,
   distance/speed and temperature units with a live preview, version, GitHub link,
   and reset to defaults. Saved in private `SharedPreferences` (`AppSettings.kt`).
@@ -47,10 +54,13 @@ before installing a newer one from CI.
 | File | Responsibility |
 | --- | --- |
 | `MainActivity.kt` | Theme, bottom navigation, keep-screen-awake |
-| `ScanScreen.kt` | Demo scan and result cards; Live/History placeholders |
+| `ScanScreen.kt` | Demo scan and result cards (saved to History); Live placeholder |
+| `HistoryScreen.kt` | History, Chart options, Report, Scan sessions |
+| `HistoryData.kt` | Saved sessions, sample history, report math |
 | `DemoTransport.kt` | Simulated adapter replies for the demo |
 | `SettingsScreen.kt` | Settings sections and reset dialog |
 | `AppSettings.kt` | Saved preferences and unit conversion |
 | `DatabaseDemoScreen.kt` | Central database demo UI |
 | `SupabaseDemoClient.kt` | Supabase REST insert/select (no extra libraries) |
 | `app/src/test/.../UnitFormatTest.kt` | Unit conversion, request URLs, demo scan |
+| `app/src/test/.../HistoryAnalyticsTest.kt` | Time frames and report average/high/low |
