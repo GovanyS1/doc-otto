@@ -43,7 +43,7 @@ private sealed interface ScanState {
 }
 
 @Composable
-fun ScanScreen(history: ScanHistoryStore, modifier: Modifier = Modifier) {
+fun ScanScreen(history: ScanHistoryStore, garage: GarageStore, modifier: Modifier = Modifier) {
     var state by remember { mutableStateOf<ScanState>(ScanState.Idle) }
     val scope = rememberCoroutineScope()
 
@@ -64,6 +64,17 @@ fun ScanScreen(history: ScanHistoryStore, modifier: Modifier = Modifier) {
             Column {
                 Text("Doc Otto", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 Text("Vehicle diagnostics", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
+        garage.activeVehicle?.let { vehicle ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("Active vehicle", fontWeight = FontWeight.SemiBold)
+                    Text(vehicle.name)
+                    Text("VIN: ${vehicle.vin}", style = MaterialTheme.typography.bodySmall)
+                    Footnote("Manage vehicle details in Garage.")
+                }
             }
         }
 

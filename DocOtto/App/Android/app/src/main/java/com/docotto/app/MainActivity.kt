@@ -36,9 +36,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val settings = AppSettings(applicationContext)
         val history = ScanHistoryStore(applicationContext)
+        val garage = GarageStore(applicationContext)
         setContent {
             DocOttoTheme(settings.appearance) {
-                DocOttoApp(settings, history)
+                DocOttoApp(settings, history, garage)
             }
         }
     }
@@ -67,11 +68,12 @@ private enum class AppTab(val label: String, val icon: ImageVector) {
     SCAN("Scan", Icons.Filled.Search),
     LIVE("Live", Icons.Filled.PlayArrow),
     HISTORY("History", Icons.Filled.DateRange),
+    GARAGE("Garage", Icons.Filled.PlayArrow),
     SETTINGS("Settings", Icons.Filled.Settings),
 }
 
 @Composable
-fun DocOttoApp(settings: AppSettings, history: ScanHistoryStore) {
+fun DocOttoApp(settings: AppSettings, history: ScanHistoryStore, garage: GarageStore) {
     var selected by rememberSaveable { mutableStateOf(AppTab.SCAN.name) }
 
     // Settings > Keep screen awake
@@ -95,13 +97,14 @@ fun DocOttoApp(settings: AppSettings, history: ScanHistoryStore) {
     ) { padding ->
         val modifier = Modifier.padding(padding)
         when (AppTab.valueOf(selected)) {
-            AppTab.SCAN -> ScanScreen(history, modifier)
+            AppTab.SCAN -> ScanScreen(history, garage, modifier)
             AppTab.LIVE -> ComingSoonScreen(
                 title = "Live Data",
                 detail = "Live vehicle gauges and sensor readings will appear here.",
                 modifier = modifier,
             )
             AppTab.HISTORY -> HistoryScreen(history, modifier)
+            AppTab.GARAGE -> GarageScreen(garage, modifier)
             AppTab.SETTINGS -> SettingsScreen(settings, modifier)
         }
     }

@@ -1,7 +1,7 @@
 # Doc Otto — Android app
 
 A Kotlin + Jetpack Compose app that matches the iOS prototype's layout: **Scan**,
-**Live**, **History**, and **Settings** tabs. It uses the shared Java diagnostic
+**Live**, **History**, **Garage**, and **Settings** tabs. It uses the shared Java diagnostic
 library in `../AndroidDiagnostics` (`:core` and `:ble`) directly from source.
 
 - **Scan:** a clearly labeled demo runs the real shared parser (`DmeReader` → `Uds`)
@@ -15,6 +15,8 @@ library in `../AndroidDiagnostics` (`:core` and `:ble`) directly from source.
   are labeled sample data until live drives are logged. No AI analysis, export or cloud
   sync yet.
 - **Live:** placeholder.
+- **Garage:** local sample vehicle profiles, 17-character VIN entry, active vehicle
+  selection, vehicle overview, and sample-only Warranty & Recalls content.
 - **Settings (Use Case 6):** appearance (System/Light/Dark), keep screen awake,
   distance/speed and temperature units with a live preview, version, GitHub link,
   and reset to defaults. Saved in private `SharedPreferences` (`AppSettings.kt`).
@@ -57,6 +59,8 @@ before installing a newer one from CI.
 | `ScanScreen.kt` | Demo scan and result cards (saved to History); Live placeholder |
 | `HistoryScreen.kt` | History, Chart options, Report, Scan sessions |
 | `HistoryData.kt` | Saved sessions, sample history, report math |
+| `GarageData.kt` | Local vehicle profiles and sample warranty/recall data |
+| `GarageScreen.kt` | Garage, vehicle overview, and Warranty & Recalls flow |
 | `DemoTransport.kt` | Simulated adapter replies for the demo |
 | `SettingsScreen.kt` | Settings sections and reset dialog |
 | `AppSettings.kt` | Saved preferences and unit conversion |
