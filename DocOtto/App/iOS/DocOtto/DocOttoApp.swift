@@ -5,6 +5,7 @@ struct DocOttoApp: App {
     @StateObject private var model = ScanViewModel()
     @StateObject private var settings = AppSettings()
     @StateObject private var history = ScanHistoryStore()
+    @StateObject private var garage = GarageStore()
     @Environment(\.scenePhase) private var scenePhase
     @State private var selectedTab: AppTab = .scan
 
@@ -27,6 +28,10 @@ struct DocOttoApp: App {
                 .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
                 .tag(AppTab.history)
 
+                GarageView(store: garage)
+                .tabItem { Label("Garage", systemImage: "car") }
+                .tag(AppTab.garage)
+
                 PrototypeSettingsView(model: model)
                 .tabItem { Label("Settings", systemImage: "gearshape") }
                 .tag(AppTab.settings)
@@ -35,6 +40,7 @@ struct DocOttoApp: App {
                 // iOS 26+ and a standard system tab bar on earlier versions.
                 .tint(OttoTheme.accent)
                 .environmentObject(settings)
+                .environmentObject(garage)
                 .preferredColorScheme(settings.appearance.colorScheme)
                 .onAppear { settings.applyScreenAwake() }
                 // Save every finished scan to History.
@@ -67,6 +73,7 @@ private enum AppTab: Hashable {
     case scan
     case live
     case history
+    case garage
     case settings
 }
 

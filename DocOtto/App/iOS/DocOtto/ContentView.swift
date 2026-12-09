@@ -21,6 +21,7 @@ enum OttoTheme {
 struct ContentView: View {
     @ObservedObject var model: ScanViewModel
     let onOpenSettings: () -> Void
+    @EnvironmentObject private var garage: GarageStore
 
     var body: some View {
         NavigationStack {
@@ -32,7 +33,12 @@ struct ContentView: View {
                         .frame(width: 58, height: 58)
                         .clipShape(RoundedRectangle(cornerRadius: 14))
                         .accessibilityLabel("Doc Otto")
-                        .padding(.bottom, 52)
+                        .padding(.bottom, garage.activeVehicle == nil ? 52 : 20)
+
+                    if let vehicle = garage.activeVehicle {
+                        ActiveVehicleCard(vehicle: vehicle)
+                            .padding(.bottom, 32)
+                    }
 
                     Button(action: scanTapped) {
                         HStack(spacing: 10) {

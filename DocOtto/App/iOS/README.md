@@ -183,6 +183,15 @@ finished scan is saved on the device (`HistoryData.swift`). Readings are labeled
 data ("Explore with sample history") until live drives are logged. No AI analysis,
 export or cloud sync yet.
 
+## Garage
+
+The **Garage** tab (iOS port of the Android garage flow) lists local vehicle
+profiles, adds a vehicle by 17-character VIN (letters I, O and Q rejected), sets
+the active vehicle, and opens a vehicle overview with sample-only **Warranty &
+Recalls** content. The active vehicle also appears on the Scan screen. Profiles are
+stored on the device (`GarageData.swift`); all care data is clearly labeled sample
+data, not manufacturer or government records.
+
 ## Implementation
 
 | Location | Responsibility |
