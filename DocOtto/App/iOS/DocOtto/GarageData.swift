@@ -23,7 +23,6 @@ struct VehicleProfile: Identifiable, Equatable {
     let warrantyCoverage: [WarrantyItem]
     let recalls: [RecallNotice]
     let sampleData: Bool
-    var lastSelected: Date?
 }
 
 enum VINValidation {
@@ -67,7 +66,6 @@ final class GarageStore: ObservableObject {
     func select(_ vehicle: VehicleProfile) {
         activeID = vehicle.id
         defaults.set(vehicle.id, forKey: activeKey)
-        vehicle.lastSelected = .now
     }
 
     func addVehicle(vin: String) {

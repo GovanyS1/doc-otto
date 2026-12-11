@@ -14,12 +14,7 @@ struct GarageView: View {
         NavigationStack(path: $path) {
             List {
                 Section("Your vehicles") {
-                    ForEach(
-                        store.vehicles.sorted {
-                            ($0.lastSelected ?? .distantPast) >
-                            ($1.lastSelected ?? .distantPast)
-                    }
-                    ) { vehicle in
+                    ForEach(store.vehicles) { vehicle in
                         Button {
                             store.select(vehicle)
                             path = [.overview]
