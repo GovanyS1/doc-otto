@@ -13,15 +13,13 @@ struct GarageView: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
-                Section {
-                    Text("Select a vehicle to view its care information, or add one with its VIN.")
-                        .foregroundStyle(.secondary)
-                    Button("Add vehicle") { showingAddVehicle = true }
-                        .fontWeight(.semibold)
-                }
-
                 Section("Your vehicles") {
-                    ForEach(store.vehicles) { vehicle in
+                    ForEach(
+                        store.vehicles.sorted {
+                            ($0.lastViewedAt ?? .distantPast) >
+                            ($1.lastViewedAt ?? .distantPast)
+                    }
+                    ) { vehicle in
                         Button {
                             store.select(vehicle)
                             path = [.overview]
@@ -30,6 +28,11 @@ struct GarageView: View {
                         }
                         .foregroundStyle(.primary)
                     }
+                }
+
+                Section {
+                    Button("Add vehicle") { showingAddVehicle = true }
+                        .fontWeight(.semibold)
                 }
             }
             .navigationTitle("Garage")
@@ -87,6 +90,10 @@ private struct AddVehicleView: View {
     var body: some View {
         NavigationStack {
             Form {
+                 Section {
+                    Button("Scan VIN")   
+                }
+                
                 Section {
                     TextField("17-character VIN", text: $vin)
                         .font(.body.monospaced())
@@ -98,13 +105,22 @@ private struct AddVehicleView: View {
                             error = nil
                         }
                 } header: {
-                    Text("Vehicle identification number")
+                    Text("Enter VIN")
                 } footer: {
-                    Text("\(vin.count)/17 characters. This prototype stores the VIN on this phone only.")
+                    Text("\(vin.count)/17 characters. This prototype stores the VIN on this phone only. Letters and numbers; no L, O, or Q.")
                 }
 
                 if let error {
                     Section { Text(error).foregroundStyle(.red) }
+                }
+
+                Section {
+                    Text("Where can I find my VIN?")
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                    Text("Look on the driver's side dashboard, the driver's door jamb or your vehicle registration.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
 
                 Section {
@@ -152,8 +168,10 @@ private struct VehicleOverviewView: View {
                 }
                 Section("Vehicle care") {
                     Button("Warranty & Recalls", action: onWarranty)
-                    placeholder("Maintenance", "Placeholder — maintenance planning will be added later.")
                     placeholder("Repair log", "Placeholder — repair history will be added later.")
+                    placeholder("Service Bulletins", "Placeholder — bulletin retrieval will be added later.")
+                    placeholder("Service Manual", "Placeholder - service m")
+                    
                 }
             } else {
                 Text("No active vehicle. Return to Garage and select or add a vehicle.")
