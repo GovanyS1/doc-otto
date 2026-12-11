@@ -16,8 +16,8 @@ struct GarageView: View {
                 Section("Your vehicles") {
                     ForEach(
                         store.vehicles.sorted {
-                            ($0.lastViewedAt ?? .distantPast) >
-                            ($1.lastViewedAt ?? .distantPast)
+                            ($0.lastSelected ?? .distantPast) >
+                            ($1.lastSelected ?? .distantPast)
                     }
                     ) { vehicle in
                         Button {
@@ -91,7 +91,10 @@ private struct AddVehicleView: View {
         NavigationStack {
             Form {
                  Section {
-                    Button("Scan VIN")   
+                    Button("Scan VIN") {
+                        // TODO: Implement VIN scanner
+                    }
+                    .fontWeight(.semibold)  
                 }
                 
                 Section {

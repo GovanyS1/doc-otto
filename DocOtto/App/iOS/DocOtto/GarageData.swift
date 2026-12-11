@@ -23,7 +23,7 @@ struct VehicleProfile: Identifiable, Equatable {
     let warrantyCoverage: [WarrantyItem]
     let recalls: [RecallNotice]
     let sampleData: Bool
-    let lastSelected: Date?
+    var lastSelected: Date?
 }
 
 enum VINValidation {
