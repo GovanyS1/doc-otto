@@ -185,12 +185,19 @@ export or cloud sync yet.
 
 ## Garage
 
-The **Garage** tab (iOS port of the Android garage flow) lists local vehicle
-profiles, adds a vehicle by 17-character VIN (letters I, O and Q rejected), sets
-the active vehicle, and opens a vehicle overview with sample-only **Warranty &
-Recalls** content. The active vehicle also appears on the Scan screen. Profiles are
-stored on the device (`GarageData.swift`); all care data is clearly labeled sample
-data, not manufacturer or government records.
+The **Garage** tab lists local vehicle profiles, adds a vehicle by 17-character
+VIN and sets the active vehicle. Open **Garage → Vehicle overview → Warranty &
+Recalls** to search NHTSA by model year, make and model. For a saved VIN,
+**Find recalls using saved VIN** sends partial VIN characters to NHTSA's
+vPIC decoder, fills those three fields and looks up campaigns. You can enter the
+fields manually if decoding is unavailable. Campaign details include the
+published summary, safety risk and remedy.
+
+The [NHTSA model-based API](https://www.nhtsa.gov/nhtsa-datasets-and-apis)
+lists campaigns for a model. Use **Check VIN on NHTSA.gov** for the agency's
+separate VIN-specific unrepaired-recall search. That link passes the full
+saved VIN to NHTSA when opened. Warranty coverage remains labeled sample data.
+
 
 ## Implementation
 

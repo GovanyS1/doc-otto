@@ -105,7 +105,7 @@ private struct AddVehicleView: View {
                 } header: {
                     Text("Enter VIN")
                 } footer: {
-                    Text("\(vin.count)/17 characters. This prototype stores the VIN on this phone only. Letters and numbers; no L, O, or Q.")
+                    Text("\(vin.count)/17 characters. This prototype stores the VIN on this phone only. Letters and numbers; no I, O, or Q.")
                 }
 
                 if let error {
@@ -122,7 +122,7 @@ private struct AddVehicleView: View {
                 }
 
                 Section {
-                    Text("Vehicle details and care information are sample data until a future data source is connected.")
+                    Text("After saving, open Warranty & Recalls to search NHTSA for this vehicle.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -182,49 +182,6 @@ private struct VehicleOverviewView: View {
     private func placeholder(_ title: String, _ detail: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).foregroundStyle(.secondary)
-            Text(detail).font(.caption).foregroundStyle(.secondary)
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private struct WarrantyRecallsView: View {
-    let vehicle: VehicleProfile?
-
-    var body: some View {
-        List {
-            Section {
-                Text(vehicle?.name ?? "No active vehicle").font(.headline)
-                SampleBanner()
-                Text("This screen contains sample information for the prototype. It is not verified manufacturer or government data and does not indicate that a recall applies to this vehicle.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section("Warranty coverage") {
-                if let items = vehicle?.warrantyCoverage, !items.isEmpty {
-                    ForEach(items, id: \.title) { item(title: $0.title, detail: $0.detail) }
-                } else {
-                    Text("No sample warranty information is available for this vehicle.").foregroundStyle(.secondary)
-                }
-            }
-
-            Section("Recall notices") {
-                if let notices = vehicle?.recalls, !notices.isEmpty {
-                    ForEach(notices, id: \.title) { item(title: $0.title, detail: $0.detail) }
-                } else {
-                    Text("No sample recall notices are available. This is not a recall clearance or official VIN lookup.")
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-        .navigationTitle("Warranty & Recalls")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private func item(title: String, detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.subheadline.weight(.semibold))
             Text(detail).font(.caption).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)

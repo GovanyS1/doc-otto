@@ -73,3 +73,10 @@ Before production mobile integration:
 ## 2026-10-30 local iOS generic-scanner work
 
 Implemented a new generic SAE J1979 / ELM327 read-only scan layer (automatic adapter protocol selection, probe, optional VIN, stored/pending/permanent codes) and separate persisted Wi-Fi TCP / discovered BLE GATT choices in the native iOS project. Kept BMW ENET as the separate advanced Wi-Fi selection. UI displays standard DTCs with status categories, with appropriate Local Network and Bluetooth permission descriptions. Added simulator-safe demo and generic protocol tests. Physical scanner/vehicle validation remains pending; no commit or push requested.
+
+## iOS Garage recall lookup
+
+Garage uses NHTSA's public model-based recall API. A saved VIN can prefill
+year, make and model through vPIC with only model-identifying VIN characters.
+Manual search remains available. The official VIN-specific unrepaired-recall
+check opens on NHTSA.gov. Coverage shown in the warranty section is sample data.

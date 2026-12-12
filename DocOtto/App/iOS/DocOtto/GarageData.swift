@@ -1,14 +1,9 @@
 import Foundation
 
 // Garage: local vehicle profiles, VIN entry, active vehicle selection, and
-// sample-only warranty/recall content. Android counterpart: GarageData.kt
+// sample warranty content. Android counterpart: GarageData.kt
 
 struct WarrantyItem: Equatable {
-    let title: String
-    let detail: String
-}
-
-struct RecallNotice: Equatable {
     let title: String
     let detail: String
 }
@@ -21,7 +16,7 @@ struct VehicleProfile: Identifiable, Equatable {
     let averageMPG: Double?
     let adapterStatus: String?
     let warrantyCoverage: [WarrantyItem]
-    let recalls: [RecallNotice]
+    let recallVehicle: RecallVehicle?
     let sampleData: Bool
 }
 
@@ -39,8 +34,7 @@ enum VINValidation {
     }
 }
 
-/// Local prototype state. Profile selection is kept separate from the views so a
-/// future VIN decoder or manufacturer data source can replace the samples.
+/// Locally stored vehicle profiles and the active selection.
 @MainActor
 final class GarageStore: ObservableObject {
     @Published private(set) var vehicles: [VehicleProfile]
@@ -95,9 +89,7 @@ enum GarageSampleData {
                 WarrantyItem(title: "Basic limited warranty", detail: "Sample coverage through 2023 or 36,000 miles."),
                 WarrantyItem(title: "Powertrain warranty", detail: "Sample coverage through 2025 or 60,000 miles."),
             ],
-            recalls: [
-                RecallNotice(title: "Example notice", detail: "Sample recall content for layout demonstration only."),
-            ],
+            recallVehicle: RecallVehicle(year: "2020", make: "Honda", model: "Civic"),
             sampleData: true
         ),
     ]
@@ -111,7 +103,7 @@ enum GarageSampleData {
             averageMPG: nil,
             adapterStatus: "Not connected",
             warrantyCoverage: [],
-            recalls: [],
+            recallVehicle: nil,
             sampleData: true
         )
     }

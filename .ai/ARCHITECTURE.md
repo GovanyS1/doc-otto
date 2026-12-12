@@ -55,6 +55,14 @@ The native Swift package includes Apple Network.framework ENET Wi-Fi and Core Bl
 - Shared-core tests include a native TCP loopback gateway; app tests cover state, cancellation and export. Software tests do not establish physical iPhone/MHD compatibility.
 - The generic OBD-II roadmap, existing BLE library, Android library and Windows prototype remain separate from this narrowly scoped raw-engine experiment.
 
+## iOS Garage Recall Lookup
+
+The iOS Garage keeps the NHTSA client separate from local vehicle storage and
+the OBD scan transport. It requests current campaigns by model year, make and
+model on user action. Optional vPIC decoding omits the check digit and serial
+number. Campaigns have model-level scope. The official NHTSA web link provides
+VIN-specific status, and only that user-initiated link sends the full saved VIN.
+
 ## Native Bluetooth Diagnostic Logic
 
 `DocOtto/App/Diagnostics` is a Swift package with no UI or app executable. It is an enhanced raw-UDS experiment and reusable foundation, separate from the generic OBD-II product promise.
