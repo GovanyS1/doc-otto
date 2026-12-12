@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 
 // Garage: local vehicle profiles, VIN entry, active vehicle selection, and
 // sample warranty content. Android counterpart: GarageData.kt
@@ -34,6 +35,19 @@ enum VINValidation {
     }
 }
 
+/// Identity at scan time, never inferred from whatever is currently selected.
+struct ScanVehicle: Codable, Equatable {
+    let vin: String?
+    let profileID: String?
+    let mismatch: Bool
+
+    var label: String {
+        guard let vin else { return "Unidentified vehicle · VIN unavailable" }
+        let name = "Vehicle ending \(vin.suffix(4))"
+        return profileID == nil ? "\(name) · not in Garage" : "\(name) · Garage match"
+    }
+}
+
 /// Locally stored vehicle profiles and the active selection.
 @MainActor
 final class GarageStore: ObservableObject {
@@ -55,6 +69,17 @@ final class GarageStore: ObservableObject {
 
     var activeVehicle: VehicleProfile? {
         vehicles.first { $0.id == activeID } ?? vehicles.first
+    }
+
+    func identify(scannedVIN: String?, selectedAtStart: VehicleProfile?) -> ScanVehicle {
+        // Never trim a long or malformed scan into a match via the text entry sanitizer.
+        guard let vin = scannedVIN?.uppercased(), VINValidation.error(for: vin) == nil,
+              VINValidation.sanitize(vin) == vin else {
+            return ScanVehicle(vin: nil, profileID: nil, mismatch: false)
+        }
+        let match = vehicles.first { !$0.sampleData && $0.vin == vin }
+        let mismatch = selectedAtStart.map { $0.sampleData || $0.vin != vin } ?? false
+        return ScanVehicle(vin: vin, profileID: match?.id, mismatch: mismatch)
     }
 
     func select(_ vehicle: VehicleProfile) {
@@ -104,7 +129,7 @@ enum GarageSampleData {
             adapterStatus: "Not connected",
             warrantyCoverage: [],
             recallVehicle: nil,
-            sampleData: true
+            sampleData: false
         )
     }
 }

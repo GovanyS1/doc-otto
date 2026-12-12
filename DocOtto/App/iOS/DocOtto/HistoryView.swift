@@ -1,4 +1,5 @@
 import SwiftUI
+import DocOttoDiagnostics
 import Charts
 
 /// History tab: choose Chart or Text, then view a reading report or the scan sessions.
@@ -166,7 +167,11 @@ private struct SessionsView: View {
             Section {
                 TimeFramePicker(frame: $frame)
                 LabeledContent("Sessions", value: "\(shown.count)")
-                LabeledContent("Codes found", value: "\(shown.reduce(0) { $0 + $1.codes.count })")
+                LabeledContent("Recorded codes", value: "\(shown.reduce(0) { $0 + $1.codes.count })")
+                let incomplete = shown.filter { !$0.sample && $0.details?.phase != .complete }.count
+                if incomplete > 0 {
+                    LabeledContent("Incomplete or unverified scans", value: "\(incomplete)")
+                }
             }
             Section("Newest first") {
                 if shown.isEmpty {
@@ -192,9 +197,33 @@ private struct SessionRow: View {
                     Text("SAMPLE").font(.caption2.weight(.bold)).foregroundStyle(OttoTheme.accent)
                 }
             }
-            Text(session.codes.isEmpty ? "No codes" : session.codes.joined(separator: "  "))
-                .font(.caption.monospaced())
-                .foregroundStyle(.secondary)
+            if let details = session.details {
+                Text(details.phase.title).font(.caption.weight(.semibold))
+                if let vehicle = details.vehicle {
+                    Text(vehicle.label).font(.caption)
+                    if vehicle.mismatch {
+                        Text("VIN mismatch with Garage selection at scan start.")
+                            .font(.caption).foregroundStyle(OttoTheme.amber)
+                    }
+                }
+                if details.phase != .complete {
+                    Text(details.categories.map { "\($0.name): \($0.countText)" }.joined(separator: " · "))
+                        .font(.caption).foregroundStyle(.secondary)
+                    ForEach(details.categories, id: \.name) { category in
+                        if category.status == .partial, let detail = category.detail {
+                            Text("\(category.name): \(detail)").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            } else if !session.sample {
+                Text("Legacy scan · vehicle and completeness unknown")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if !session.codes.isEmpty || session.details?.phase == .complete || (session.sample && session.details == nil) {
+                Text(session.codes.isEmpty ? "No codes" : session.codes.joined(separator: "  "))
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+            }
         }
         .accessibilityElement(children: .combine)
     }

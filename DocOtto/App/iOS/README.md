@@ -7,10 +7,23 @@ Open `DocOtto.xcodeproj` in Xcode. The minimum deployment target is **iOS 16**.
 The app reads the VIN and pending/confirmed engine fault records, shows raw
 six-digit hexadecimal codes and status flags, and can share a local JSON report.
 A clearly marked demo lets you explore the interface without an adapter.
-The bottom navigation has four tabs: **Scan**, **Live**, **History**, and
-**Settings**. Scan contains the existing working prototype; the other tabs are
-clearly labeled placeholders. The system tab bar uses native Liquid Glass on
-iOS 26+ and the standard tab bar on earlier supported iOS versions.
+## Live data with ELM327
+
+Open **Live**, tap the connection row, and select **Universal OBD-II (ELM327)**
+over Wi-Fi or a compatible BLE UART adapter. Save the connection, turn on the
+ignition and tap **Start monitoring**. BMW ENET uses a separate protocol.
+
+The app discovers the supported subset of 16 standard Mode 01 readings.
+These include engine and vehicle speed, coolant, intake and oil temperatures,
+control module voltage, calculated load, throttle, manifold absolute pressure,
+mass airflow, fuel level, ignition timing and both fuel trims for banks 1 and 2.
+Speed and temperature follow Settings. Refresh time depends on the adapter,
+vehicle and number of supported readings. Missing or conflicting values and
+samples older than five seconds appear as a dash.
+
+Tap **Stop monitoring**, switch tabs or background the app to disconnect.
+A fault scan and a live session cannot run together. Samples stay in memory
+only. Physical ELM327 compatibility still needs verification.
 
 The supplied duck-and-wrench artwork is the app icon and the small logo in the
 home screen header. Its App Store icon export has a white opaque background and

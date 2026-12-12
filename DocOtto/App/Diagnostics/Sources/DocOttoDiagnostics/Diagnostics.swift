@@ -91,7 +91,8 @@ public struct EngineScan: Equatable, Codable, Sendable {
         self.makeTransport = makeTransport
     }
 
-    public func scan(targetLabel: String = "test vehicle") async throws -> EngineScan {
+    public func scan(targetLabel: String = "test vehicle",
+                     onVIN: (String) -> Void = { _ in }) async throws -> EngineScan {
         guard !scanning else { throw DiagnosticError.busy }
         scanning = true
         defer { scanning = false }
@@ -105,7 +106,10 @@ public struct EngineScan: Equatable, Codable, Sendable {
         var vinRejection: String?
         do {
             let response = try await transport.request(.vin)
-            vin = try UDS.parseVIN(response)
+            try Task.checkCancellation()
+            let verifiedVIN = try UDS.parseVIN(response)
+            vin = verifiedVIN
+            onVIN(verifiedVIN)
         } catch let error as DiagnosticError {
             // Only a complete ECU rejection leaves the connection trustworthy.
             // A timeout, truncated frame, or invalid VIN stops this scan.

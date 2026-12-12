@@ -1,4 +1,6 @@
 import Foundation
+import Combine
+import DocOttoDiagnostics
 
 // Historical Data Analytics (bare minimum, per the DocOtto Prototype document):
 // past scan sessions, plus one reading charted over a chosen time frame.
@@ -43,6 +45,70 @@ enum TimeFrame: Int, CaseIterable, Identifiable {
     }
 }
 
+enum ScanPhase: String, Codable {
+    case idle, connecting, readingVIN, readingFaults, complete, partial, failed, cancelled
+
+    var isActive: Bool {
+        self == .connecting || self == .readingVIN || self == .readingFaults
+    }
+
+    var title: String {
+        switch self {
+        case .complete: return "Scan completed"
+        case .partial: return "Scan partially completed"
+        case .failed: return "Scan failed"
+        case .cancelled: return "Scan cancelled"
+        case .idle: return "No scan results yet."
+        case .connecting, .readingVIN, .readingFaults: return "Scanning…"
+        }
+    }
+}
+
+struct ScanCategory: Codable, Equatable {
+    let name: String
+    /// nil means no reliable codes. Only an explicit empty reply has a count of zero.
+    let codes: [String]?
+    let status: OBDModeStatus
+    let detail: String?
+
+    init(name: String, codes: [String]?, status: OBDModeStatus? = nil, detail: String? = nil) {
+        self.name = name
+        self.codes = codes
+        self.status = status ?? (codes == nil ? .unavailable : .complete)
+        self.detail = detail
+    }
+
+    // Revision 1 stored nil/[]/codes but no per-category status or explanation.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(name: try values.decode(String.self, forKey: .name),
+                  codes: try values.decodeIfPresent([String].self, forKey: .codes),
+                  status: try values.decodeIfPresent(OBDModeStatus.self, forKey: .status),
+                  detail: try values.decodeIfPresent(String.self, forKey: .detail))
+    }
+
+    var countText: String {
+        switch status {
+        case .complete: return codes.map { String($0.count) } ?? "Unavailable"
+        case .partial: return codes.map { "\($0.count) · Partial" } ?? "Unavailable"
+        case .unsupported: return "Unsupported"
+        case .unavailable: return "Unavailable"
+        case .failed: return "Failed"
+        case .notAttempted: return "Not attempted"
+        }
+    }
+}
+
+struct ScanDetails: Codable, Equatable {
+    let phase: ScanPhase
+    let categories: [ScanCategory]
+    let vehicle: ScanVehicle? // Demo scans have no real vehicle.
+
+    var unavailableCategories: [String] {
+        categories.filter { $0.status == .unavailable }.map(\.name)
+    }
+}
+
 /// One saved scan session. `readings` holds one average value per reading for that drive.
 struct ScanSession: Codable, Identifiable, Equatable {
     var id = UUID()
@@ -50,6 +116,8 @@ struct ScanSession: Codable, Identifiable, Equatable {
     let codes: [String]
     let readings: [ReadingType: Double]
     let sample: Bool
+    // Missing on legacy records. Do not infer a clean read or a Garage vehicle.
+    var details: ScanDetails? = nil
 }
 
 struct ReadingPoint: Identifiable, Equatable {
@@ -130,8 +198,9 @@ final class ScanHistoryStore: ObservableObject {
         }
     }
 
-    func record(date: Date, codes: [String], sample: Bool) {
-        save(sessions + [ScanSession(date: date, codes: codes, readings: [:], sample: sample)])
+    func record(date: Date, codes: [String], sample: Bool, details: ScanDetails? = nil) {
+        save(sessions + [ScanSession(date: date, codes: codes, readings: [:], sample: sample,
+                                     details: details)])
     }
 
     func loadSampleHistory() {

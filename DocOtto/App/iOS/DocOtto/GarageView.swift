@@ -196,15 +196,34 @@ private struct SampleBanner: View {
     }
 }
 
-/// Card shown on the Scan screen for the vehicle selected in Garage.
+/// After a real scan, show its own identity rather than borrowing the current selection.
 struct ActiveVehicleCard: View {
     let vehicle: VehicleProfile
+    let scanned: ScanVehicle?
+    let demo: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Active vehicle").font(.subheadline.weight(.semibold))
-            Text(vehicle.name)
-            Text("VIN: \(vehicle.vin)").font(.caption.monospaced()).foregroundStyle(.secondary)
+            if demo {
+                Text("Demo vehicle").font(.subheadline.weight(.semibold))
+                Text("Synthetic scan · not linked to Garage")
+            } else if let scanned {
+                Text("Scanned vehicle").font(.subheadline.weight(.semibold))
+                Text(scanned.label)
+                if let vin = scanned.vin {
+                    Text("VIN: \(vin)").font(.caption.monospaced()).foregroundStyle(.secondary)
+                    if scanned.mismatch || vehicle.sampleData || vehicle.vin != vin {
+                        Text(scanned.mismatch ? "VIN mismatch with the Garage selection at scan start."
+                             : "VIN mismatch with the current Garage selection.")
+                            .font(.caption.weight(.semibold)).foregroundStyle(OttoTheme.amber)
+                    }
+                }
+            } else {
+                Text("Active vehicle").font(.subheadline.weight(.semibold))
+                Text(vehicle.name)
+                Text("VIN: \(vehicle.vin)").font(.caption.monospaced()).foregroundStyle(.secondary)
+                if vehicle.sampleData { SampleBanner() }
+            }
             Text("Manage vehicle details in Garage.").font(.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

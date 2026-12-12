@@ -100,3 +100,19 @@ VIN-specific status, and only that user-initiated link sends the full saved VIN.
 - Keep secrets, API keys, and credentials outside the repository.
 - Prefer deterministic validation and reproducible local workflows.
 - Record durable architecture decisions in `.ai/decisions/`.
+
+## ELM327 live data
+
+LiveOBD shares generic ELM initialization with fault scanning. It follows support bitmaps through PID 40 hex, merges advertised capabilities across ECUs and polls one sensor at a time. The iOS scan model grants exclusive access to one session. Live samples never enter scan reports or history.
+
+## Scan completeness and vehicle identity
+
+A read that did not happen or could not be interpreted stays unavailable. Only a validated empty response carries an explicit zero. Generic Mode 03/07/0A status and BMW evaluated status masks travel from the scanner through the model to history and reports. A history entry captures scan outcome and VIN-based association at scan time; it never follows later Garage selection changes. A demo or missing VIN cannot attach real results to the sample Civic.
+
+### Generic protocol evidence and partial ECU coverage
+
+Generic fault scans use the adapter's active protocol from `ATDPN` (after the initial capability probe) or trustworthy numbered ISO-TP framing. Headerless unknown-format replies are never guessed. After independent decoding, an accepted payload can carry codes with incomplete coverage. Track each actual diagnostic request so an unattempted mode is not indistinguishable from a timeout or unsupported response. Live Data and BMW ENET keep their existing request flows.
+
+### Numbered CAN framing and scan-session VIN
+
+Only consistent normal-addressing CAF multi-frame segmentation can serve as CAN evidence. A payload that fits one CAN frame must not be promoted through numbered formatting. Store a validated VIN against the active scan run as soon as either reader returns it; finalizing fault codes is not required to retain verified identity in history or export. Clear identity on new scans and reset, and suppress callbacks from previous runs.

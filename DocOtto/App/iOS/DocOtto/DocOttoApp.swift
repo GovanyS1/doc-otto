@@ -1,11 +1,10 @@
+import DocOttoDiagnostics
 import SwiftUI
 
 @main
 struct DocOttoApp: App {
     @StateObject private var model = ScanViewModel()
     @StateObject private var settings = AppSettings()
-    @StateObject private var history = ScanHistoryStore()
-    @StateObject private var garage = GarageStore()
     @Environment(\.scenePhase) private var scenePhase
     @State private var selectedTab: AppTab = .scan
 
@@ -16,19 +15,15 @@ struct DocOttoApp: App {
                     .tabItem { Label("Scan", systemImage: "waveform.path.ecg") }
                     .tag(AppTab.scan)
 
-                UpcomingTabView(
-                    title: "Live Data",
-                    symbol: "speedometer",
-                    detail: "Live vehicle gauges and sensor readings will appear here."
-                )
-                .tabItem { Label("Live", systemImage: "speedometer") }
-                .tag(AppTab.live)
+                LiveDataView(model: model)
+                    .tabItem { Label("Live", systemImage: "speedometer") }
+                    .tag(AppTab.live)
 
-                HistoryView(history: history)
+                HistoryView(history: model.history)
                 .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
                 .tag(AppTab.history)
 
-                GarageView(store: garage)
+                GarageView(store: model.garage)
                 .tabItem { Label("Garage", systemImage: "car") }
                 .tag(AppTab.garage)
 
@@ -40,18 +35,11 @@ struct DocOttoApp: App {
                 // iOS 26+ and a standard system tab bar on earlier versions.
                 .tint(OttoTheme.accent)
                 .environmentObject(settings)
-                .environmentObject(garage)
+                .environmentObject(model.garage)
                 .preferredColorScheme(settings.appearance.colorScheme)
                 .onAppear { settings.applyScreenAwake() }
-                // Save every finished scan to History.
-                .onChange(of: model.result) { scan in
-                    guard let scan else { return }
-                    history.record(date: scan.finishedAt, codes: scan.faultRead.faults.map(\.code),
-                                   sample: model.isDemo)
-                }
-                .onChange(of: model.genericResult) { scan in
-                    guard let scan else { return }
-                    history.record(date: scan.finishedAt, codes: scan.codes.map(\.code), sample: model.isDemo)
+                .onChange(of: selectedTab) { tab in
+                    if tab != .live { model.stopLive() }
                 }
                 .onChange(of: scenePhase) { phase in
                     // A permission alert makes the app inactive; only backgrounding
@@ -77,38 +65,125 @@ private enum AppTab: Hashable {
     case settings
 }
 
-private struct UpcomingTabView: View {
-    let title: String
-    let symbol: String
-    let detail: String
+private struct LiveDataView: View {
+    @ObservedObject var model: ScanViewModel
+    @EnvironmentObject private var settings: AppSettings
+    @State private var showConnection = false
+
+    private var isELM: Bool { model.medium == .bluetooth || model.wifiProtocol == .standard }
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 16) {
-                Image(systemName: symbol)
-                    .font(.system(size: 38, weight: .light))
-                    .foregroundStyle(OttoTheme.accent)
-                    .frame(width: 90, height: 90)
-                    .background(OttoTheme.accent.opacity(0.12), in: Circle())
-                    .accessibilityHidden(true)
+            List {
+                Section {
+                    Button { showConnection = true } label: {
+                        HStack {
+                            Image(systemName: model.medium == .wifi ? "wifi" : "antenna.radiowaves.left.and.right")
+                            VStack(alignment: .leading) {
+                                Text(isELM ? "ELM327 connection" : "BMW ENET selected")
+                                Text(model.connectionSummary).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption)
+                        }
+                    }
+                    .disabled(model.isScanning || model.isLive)
+                    if model.isScanning {
+                        Text("Finish the fault scan before starting live data.")
+                    } else if !isELM || !model.hasConnection {
+                        Text("Select a Bluetooth LE adapter or choose Universal OBD-II (ELM327) over Wi-Fi.")
+                    } else {
+                        Button {
+                            if model.isLive { model.stopLive() } else { model.startLive() }
+                        } label: {
+                            Label(model.isLive ? "Stop monitoring" : "Start monitoring",
+                                  systemImage: model.isLive ? "stop.fill" : "play.fill")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(model.isLive ? Color.red : OttoTheme.accent)
+                    }
+                    if let error = model.liveError {
+                        Text(error).foregroundStyle(.red)
+                    }
+                } footer: {
+                    Text("Read-only monitoring stops when you leave Live or put the app in the background.")
+                }
 
-                Text(title)
-                    .font(.system(.title, design: .rounded).weight(.bold))
-
-                Text("Coming soon")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(OttoTheme.accent)
-
-                Text(detail)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+                if model.isLive && model.sensors.isEmpty {
+                    HStack {
+                        ProgressView()
+                        Text("Finding supported sensors…")
+                    }
+                } else if model.isLive {
+                    Section {
+                        ForEach(model.sensors, id: \.self) { pid in
+                            TimelineView(.periodic(from: .now, by: 1)) { context in
+                                HStack {
+                                    Text(pid.title)
+                                    Spacer()
+                                    if let sample = model.readings[pid],
+                                       context.date.timeIntervalSince(sample.time) < 5 {
+                                        Text(formatted(sample.value, for: pid))
+                                            .font(.headline.monospacedDigit())
+                                            .foregroundStyle(OttoTheme.accent)
+                                    } else {
+                                        Text("—").foregroundStyle(.secondary)
+                                            .accessibilityLabel("Unavailable")
+                                    }
+                                }
+                                .accessibilityElement(children: .combine)
+                            }
+                        }
+                    } header: {
+                        Text("Supported sensors (\(model.sensors.count))")
+                    } footer: {
+                        Text("A dash means the reading is missing, ambiguous or more than five seconds old.")
+                    }
+                } else if isELM && model.hasConnection {
+                    Section("Before connecting") {
+                        Text("Turn on the ignition and connect to your adapter. Only sensors supported by your vehicle will appear.")
+                    }
+                }
             }
-            .padding(32)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(OttoTheme.background)
-            .toolbar(.hidden, for: .navigationBar)
+            .navigationTitle("Live Data")
+            .sheet(isPresented: $showConnection) { ConnectionView(model: model) }
+        }
+    }
+
+    private func formatted(_ value: Double, for pid: LivePID) -> String {
+        switch pid {
+        case .speed: return settings.formatSpeed(kmh: value)
+        case .coolant, .oil, .intake: return settings.formatTemperature(celsius: value)
+        case .rpm: return String(format: "%.0f rpm", value)
+        case .manifold: return String(format: "%.0f kPa", value)
+        case .voltage: return String(format: "%.2f V", value)
+        case .airflow: return String(format: "%.2f g/s", value)
+        case .timing: return String(format: "%.1f°", value)
+        default: return String(format: "%.1f%%", value)
+        }
+    }
+}
+
+private extension LivePID {
+    var title: String {
+        switch self {
+        case .rpm: return "Engine speed"
+        case .speed: return "Vehicle speed"
+        case .coolant: return "Coolant"
+        case .voltage: return "Control module voltage"
+        case .load: return "Engine load"
+        case .throttle: return "Throttle position"
+        case .intake: return "Intake air"
+        case .oil: return "Engine oil temperature"
+        case .manifold: return "Manifold absolute pressure"
+        case .airflow: return "Mass airflow"
+        case .fuel: return "Fuel level"
+        case .timing: return "Ignition timing"
+        case .shortTrim1: return "Short-term fuel trim · Bank 1"
+        case .longTrim1: return "Long-term fuel trim · Bank 1"
+        case .shortTrim2: return "Short-term fuel trim · Bank 2"
+        case .longTrim2: return "Long-term fuel trim · Bank 2"
         }
     }
 }

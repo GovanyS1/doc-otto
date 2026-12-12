@@ -226,10 +226,28 @@ import XCTest
         }
     }
 
+    func testVerifiedVINIsDeliveredBeforeFaultRequestEvenIfFaultDecodingFails() async {
+        let transport = FakeDME()
+        transport.faults = [0x59, 0x02, 0x0C, 0x12]
+        var received: [String] = []
+        do {
+            _ = try await DMEReader { transport }.scan(onVIN: { vin in
+                XCTAssertEqual(transport.requests.count, 1)
+                received.append(vin)
+            })
+            XCTFail("Incomplete fault record must still fail the scan")
+        } catch { XCTAssertTrue(error is DiagnosticError) }
+        XCTAssertEqual(received, ["WBA00000000000000"])
+        XCTAssertEqual(transport.requests.count, 2)
+        XCTAssertTrue(transport.closed)
+    }
+
     func testVINRejectionStillAllowsFaultRead() async throws {
         let transport = FakeDME()
         transport.vinFailure = .negativeResponse(service: 0x22, reason: 0x31)
-        let result = try await DMEReader { transport }.scan()
+        let result = try await DMEReader { transport }.scan(onVIN: { _ in
+            XCTFail("A rejected VIN read must not publish an identity")
+        })
         XCTAssertNil(result.vin)
         XCTAssertNotNil(result.vinRejection)
         XCTAssertEqual(result.faultRead.faults, [])

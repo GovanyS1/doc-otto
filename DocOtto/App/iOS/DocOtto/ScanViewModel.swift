@@ -50,13 +50,17 @@ enum BLEUARTPreset: String, CaseIterable, Identifiable {
 /// Foreground UI state. Every run owns a fresh transport and an immutable endpoint.
 @MainActor
 final class ScanViewModel: ObservableObject {
-    enum Phase: String {
-        case idle, connecting, readingVIN, readingFaults, complete, failed, cancelled
+    typealias Phase = ScanPhase
 
-        var isActive: Bool {
-            self == .connecting || self == .readingVIN || self == .readingFaults
-        }
-    }
+    let garage: GarageStore
+    let history: ScanHistoryStore
+    @Published private(set) var scanDetails: ScanDetails?
+    private var selectedAtStart: VehicleProfile?
+    private var scanningENET = false
+    private var enetFaultsRequested = false
+    private static let obdCommands = ["0100", "0902", "03", "07", "0A"]
+    private var modeResults: [String: OBDModeResult] = [:]
+    private var inFlightMode: String?
 
     typealias TransportFactory = @MainActor (
         ENETConfiguration, @escaping (WireEvent) -> Void
@@ -116,7 +120,8 @@ final class ScanViewModel: ObservableObject {
     }
     var hasResult: Bool { result != nil || genericResult != nil }
     var totalCodeCount: Int? { genericResult?.codes.count ?? result?.faultRead.faults.count }
-    var scannedVIN: String? { genericResult?.vin ?? result?.vin }
+    // A verified identity belongs to the scan, not to a completed fault response.
+    @Published private(set) var scannedVIN: String?
     var connectionSummary: String {
         if medium == .bluetooth { return peripheralName.isEmpty ? "Select a BLE adapter" : peripheralName }
         if wifiProtocol == .bmwENET && autoDiscoverENET {
@@ -157,6 +162,8 @@ final class ScanViewModel: ObservableObject {
         }
     ) {
         self.defaults = defaults
+        garage = GarageStore(defaults: defaults)
+        history = ScanHistoryStore(defaults: defaults)
         self.transportFactory = transportFactory
         self.gatewayDiscovery = gatewayDiscovery
         self.channelFactory = channelFactory
@@ -180,7 +187,7 @@ final class ScanViewModel: ObservableObject {
                         host: String, port: String, peripheralID: UUID?, peripheralName: String,
                         blePreset: BLEUARTPreset, service: String, write: String,
                         notify: String, withResponse: Bool, autoDiscoverENET: Bool = false) throws {
-        guard !isScanning else { throw DiagnosticError.busy }
+        guard !isScanning, !isLive else { throw DiagnosticError.busy }
         let host = host.trimmingCharacters(in: .whitespacesAndNewlines)
         let port = port.trimmingCharacters(in: .whitespacesAndNewlines)
         if medium == .wifi {
@@ -216,7 +223,7 @@ final class ScanViewModel: ObservableObject {
     }
 
     func startScan() {
-        guard !isScanning else { return }
+        guard !isScanning, !isLive else { return }
         let run = begin(demo: false)
         do {
             switch medium {
@@ -236,24 +243,10 @@ final class ScanViewModel: ObservableObject {
                         execute(transport: transport, run: run, target: "BMW engine ECU")
                     }
                 } else {
-                    guard let port = UInt16(portString), port > 0 else {
-                        throw DiagnosticError.invalidConfiguration("Enter an ELM327 TCP port from 1 to 65535.")
-                    }
-                    let config = try TCPAdapterConfiguration(host: enteredHost, port: port)
-                    endpointPort = config.port
-                    scannedProtocol = "Generic SAE J1979 / ELM327"
-                    try executeGeneric(connection: .wifi(config), run: run)
+                    try executeELMScan(run: run)
                 }
             case .bluetooth:
-                guard let peripheralID else {
-                    throw DiagnosticError.invalidConfiguration("Select a Bluetooth LE adapter in Connection.")
-                }
-                let profile = try blePreset.profile(id: peripheralID, service: customService,
-                                                    write: customWrite, notify: customNotify,
-                                                    withResponse: customWithResponse)
-                selectedConnection = "Bluetooth LE: \(peripheralName.isEmpty ? peripheralID.uuidString : peripheralName)"
-                scannedProtocol = "Generic SAE J1979 / ELM327 over BLE UART"
-                try executeGeneric(connection: .ble(profile), run: run)
+                try executeELMScan(run: run)
             }
         } catch {
             fail(error, run: run)
@@ -261,7 +254,7 @@ final class ScanViewModel: ObservableObject {
     }
 
     func startDemo() {
-        guard !isScanning else { return }
+        guard !isScanning, !isLive else { return }
         let run = begin(demo: true)
         append("Demo uses synthetic data. No adapter connection is made.")
         scannedProtocol = "Generic OBD-II simulated replies"
@@ -277,12 +270,20 @@ final class ScanViewModel: ObservableObject {
     /// Call only when the scene enters the background, not when it becomes
     /// inactive for the Local Network system permission prompt.
     func suspend() {
+        stopLive()
         stop(message: "Scan stopped when the app entered the background. Run a new scan.")
     }
 
     func reset() {
+        stopLive()
+        liveError = nil
         if isScanning { cancel() }
         activeRun = nil
+        selectedAtStart = nil
+        scannedVIN = nil
+        modeResults = [:]
+        inFlightMode = nil
+        scanDetails = nil
         result = nil
         genericResult = nil
         errorMessage = nil
@@ -297,7 +298,8 @@ final class ScanViewModel: ObservableObject {
         phase = .idle
     }
 
-    /// Explicit user action only. Failed/cancelled reads encode faults as null.
+    /// Explicit user action only. Interrupted scans keep confirmed per-mode replies
+    /// without claiming a successful aggregate read.
     func exportReport() throws -> URL {
         guard canExport, let startedAt else {
             throw DiagnosticError.invalidConfiguration("Finish or cancel the scan before sharing its report.")
@@ -314,7 +316,11 @@ final class ScanViewModel: ObservableObject {
             "transport": scannedProtocol ?? "Not connected",
             "adapter_connection": selectedConnection ?? "Not connected",
             "phase": phase.rawValue,
-            "dtc_status": hasResult ? "success" : "unknown",
+            "scan_status": phase.rawValue,
+            "dtc_status": phase == .complete ? "success" : (phase == .partial ? "partial" : "unknown"),
+            "unavailable_categories": scanDetails?.unavailableCategories ?? [],
+            "vehicle_association": isDemo ? "demo" : "unidentified",
+            "vin_mismatch": NSNull(),
             "hardware_validation": "Generic Wi-Fi/BLE and BMW ENET physical vehicle compatibility not yet validated",
             "started_utc": formatter.string(from: startedAt),
             "host": endpointHost as Any? ?? NSNull(),
@@ -322,7 +328,7 @@ final class ScanViewModel: ObservableObject {
             "ble_peripheral_id": isDemo || selectedConnection?.hasPrefix("Bluetooth") != true ? NSNull() : (peripheralID?.uuidString as Any? ?? NSNull()),
             "finished_utc": finishedAt.map(formatter.string(from:)) as Any? ?? NSNull(),
             "errors": errorMessage.map { [$0] } ?? [],
-            "vin": NSNull(),
+            "vin": (isDemo ? genericResult?.vin : scannedVIN) as Any? ?? NSNull(),
             "vin_rejection": NSNull(),
             "faults": NSNull(),
             "status_availability_hex": NSNull(),
@@ -337,11 +343,17 @@ final class ScanViewModel: ObservableObject {
                 ]
             }
         ]
+        if let vehicle = scanDetails?.vehicle, vehicle.vin != nil {
+            report["vehicle_association"] = vehicle.profileID == nil ? "unmatched" : "garage"
+            report["vin_mismatch"] = vehicle.mismatch
+        }
+        if let details = scanDetails {
+            report["category_status"] = Dictionary(uniqueKeysWithValues: details.categories.map { ($0.name, $0.status.rawValue) })
+        }
         if let result {
             report["tester_address_hex"] = "F4"
             report["ecu_address_hex"] = "12"
             report["requested_status_mask_hex"] = "0C"
-            report["vin"] = result.vin as Any? ?? NSNull()
             report["vin_rejection"] = result.vinRejection as Any? ?? NSNull()
             report["status_availability_hex"] = hex(result.faultRead.statusAvailability)
             report["evaluated_status_mask_hex"] = hex(result.faultRead.evaluatedStatusMask)
@@ -354,13 +366,29 @@ final class ScanViewModel: ObservableObject {
                     "status_flags": fault.statusLabels
                 ] as [String: Any]
             }
-        } else if let genericResult {
-            report["obd_modes"] = ["01 00", "09 02", "03", "07", "0A"]
-            report["vin"] = genericResult.vin as Any? ?? NSNull()
-            report["stored_codes"] = genericResult.storedCodes
-            report["pending_codes"] = genericResult.pendingCodes as Any? ?? NSNull()
-            report["permanent_codes"] = genericResult.permanentCodes as Any? ?? NSNull()
-            report["faults"] = genericResult.codes.map { ["code": $0.code, "status": $0.status.rawValue] }
+        } else if !scanningENET {
+            // Keep legacy command spacing, but only include actual vehicle requests.
+            var attempted: [String] = []
+            var modes: [String: [String: Any]] = [:]
+            for command in Self.obdCommands {
+                let mode = modeResults[command] ?? OBDModeResult(status: .notAttempted)
+                if mode.status != .notAttempted {
+                    attempted.append(command.count == 4 ? "\(command.prefix(2)) \(command.suffix(2))" : command)
+                }
+                modes[command] = [
+                    "status": mode.status.rawValue,
+                    "codes": mode.codes as Any? ?? NSNull(),
+                    "detail": mode.detail as Any? ?? NSNull()
+                ]
+            }
+            report["obd_modes"] = attempted
+            report["diagnostic_modes"] = modes
+            report["stored_codes"] = modeResults["03"]?.codes as Any? ?? NSNull()
+            report["pending_codes"] = modeResults["07"]?.codes as Any? ?? NSNull()
+            report["permanent_codes"] = modeResults["0A"]?.codes as Any? ?? NSNull()
+            if let genericResult {
+                report["faults"] = genericResult.codes.map { ["code": $0.code, "status": $0.status.rawValue] }
+            }
         }
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         let directory = FileManager.default.temporaryDirectory
@@ -378,6 +406,13 @@ final class ScanViewModel: ObservableObject {
     private func begin(demo: Bool) -> UUID {
         let run = UUID()
         activeRun = run
+        scannedVIN = nil
+        selectedAtStart = demo ? nil : garage.activeVehicle
+        scanningENET = !demo && medium == .wifi && wifiProtocol == .bmwENET
+        enetFaultsRequested = false
+        modeResults = [:]
+        inFlightMode = nil
+        scanDetails = nil
         result = nil
         genericResult = nil
         errorMessage = nil
@@ -393,9 +428,112 @@ final class ScanViewModel: ObservableObject {
         return run
     }
 
-    private func executeGeneric(connection: GenericConnection, run: UUID) throws {
+    private func elmConnection() throws -> GenericConnection {
+        switch medium {
+        case .wifi:
+            guard wifiProtocol == .standard else {
+                throw DiagnosticError.invalidConfiguration("Choose Universal OBD-II (ELM327) in Connection.")
+            }
+            guard let port = UInt16(portString), port > 0 else {
+                throw DiagnosticError.invalidConfiguration("Enter an ELM327 TCP port from 1 to 65535.")
+            }
+            return .wifi(try TCPAdapterConfiguration(host: host.trimmingCharacters(in: .whitespacesAndNewlines),
+                                                      port: port))
+        case .bluetooth:
+            guard let peripheralID else {
+                throw DiagnosticError.invalidConfiguration("Select a Bluetooth LE adapter in Connection.")
+            }
+            return .ble(try blePreset.profile(id: peripheralID, service: customService,
+                                             write: customWrite, notify: customNotify,
+                                             withResponse: customWithResponse))
+        }
+    }
+
+    private func executeELMScan(run: UUID) throws {
+        let connection = try elmConnection()
+        switch connection {
+        case .wifi(let config):
+            endpointPort = config.port
+            scannedProtocol = "Generic SAE J1979 / ELM327"
+        case .ble(let profile):
+            selectedConnection = "Bluetooth LE: \(peripheralName.isEmpty ? profile.peripheralID.uuidString : peripheralName)"
+            scannedProtocol = "Generic SAE J1979 / ELM327 over BLE UART"
+        }
         let channel = try channelFactory(connection)
         executeGeneric(channel: channel, run: run, target: "OBD-II emissions ECU")
+    }
+
+    struct Reading {
+        let value: Double
+        let time = Date()
+    }
+
+    @Published private(set) var isLive = false
+    @Published private(set) var sensors: [LivePID] = []
+    @Published private(set) var readings: [LivePID: Reading] = [:]
+    @Published private(set) var liveError: String?
+    private var liveRun: UUID?
+    private var liveTask: Task<Void, Never>?
+    private var liveChannel: (any AdapterCommandChannel)?
+
+    func startLive() {
+        guard !isScanning, !isLive else { return }
+        liveError = nil
+        do {
+            let channel = try channelFactory(elmConnection())
+            let run = UUID()
+            liveChannel = channel
+            liveRun = run
+            isLive = true
+            liveTask = Task { [weak self] in
+                do {
+                    try await LiveOBD.monitor(channel, onDiscovery: { [weak self] found in
+                        guard let self, self.liveRun == run else { return }
+                        self.sensors = found
+                    }, onReading: { [weak self] pid, value in
+                        guard let self, self.liveRun == run else { return }
+                        self.readings[pid] = value.map { Reading(value: $0) }
+                    })
+                } catch {
+                    guard let self, self.liveRun == run else { return }
+                    self.liveError = error.localizedDescription
+                }
+                if self?.liveRun == run { self?.stopLive() }
+            }
+        } catch { liveError = error.localizedDescription }
+    }
+
+    func stopLive() {
+        liveRun = nil
+        liveTask?.cancel()
+        liveChannel?.disconnect()
+        liveChannel = nil
+        liveTask = nil
+        isLive = false
+        sensors = []
+        readings = [:]
+    }
+
+    private func retainVIN(_ vin: String, run: UUID) {
+        // Only the current reader's validated reply may establish real identity.
+        guard activeRun == run, !isDemo else { return }
+        let normalized = vin.uppercased()
+        guard vin.utf8.count == 17, VINValidation.error(for: normalized) == nil,
+              VINValidation.sanitize(vin) == normalized else { return }
+        scannedVIN = normalized
+    }
+
+    private func trackMode(_ command: String, outcome: OBDModeResult?) {
+        guard let outcome else {
+            inFlightMode = command
+            append("Requesting \(command).")
+            return
+        }
+        inFlightMode = nil
+        modeResults[command] = outcome
+        let count = outcome.codes.map { " (\($0.count) codes)" } ?? ""
+        let detail = outcome.detail.map { ". \($0)" } ?? ""
+        append("\(command): \(outcome.status.rawValue)\(count)\(detail)")
     }
 
     private func executeGeneric(channel: any AdapterCommandChannel, run: UUID, target: String) {
@@ -403,7 +541,12 @@ final class ScanViewModel: ObservableObject {
         let reader = GenericOBDReader(makeChannel: { channel })
         scanTask = Task { [weak self] in
             do {
-                let scan = try await reader.scan(targetLabel: target, onStage: { [weak self] stage in
+                let scan = try await reader.scan(targetLabel: target, onMode: { [weak self] command, outcome in
+                    guard let self, self.activeRun == run else { return }
+                    self.trackMode(command, outcome: outcome)
+                }, onVIN: { [weak self] vin in
+                    self?.retainVIN(vin, run: run)
+                }, onStage: { [weak self] stage in
                     guard let self, self.activeRun == run else { return }
                     switch stage {
                     case .connecting: self.phase = .connecting
@@ -413,9 +556,8 @@ final class ScanViewModel: ObservableObject {
                 })
                 guard let self, self.activeRun == run, !Task.isCancelled else { return }
                 self.genericResult = scan
-                self.finishedAt = Date()
-                self.phase = .complete
-                self.append("Standard OBD-II read complete: \(scan.codes.count) code/status record(s).")
+                self.recordScan()
+                self.append("\(self.phase.title): \(scan.codes.count) OBD-II code/status record(s).")
                 self.end(run: run)
             } catch {
                 guard let self, self.activeRun == run else { return }
@@ -467,16 +609,18 @@ final class ScanViewModel: ObservableObject {
         activeTransport = transport
         let tracked = ProgressDMETransport(transport: transport) { [weak self] phase in
             guard let self, self.activeRun == run else { return }
+            if phase == .readingFaults { self.enetFaultsRequested = true }
             self.phase = phase
         }
         let reader = DMEReader { tracked }
         do {
-            let scan = try await reader.scan(targetLabel: target)
+            let scan = try await reader.scan(targetLabel: target, onVIN: { [weak self] vin in
+                self?.retainVIN(vin, run: run)
+            })
             guard activeRun == run, !Task.isCancelled else { return }
             result = scan
-            finishedAt = Date()
-            phase = .complete
-            append("Engine read complete: \(scan.faultRead.faults.count) returned code(s).")
+            recordScan()
+            append("\(phase.title): \(scan.faultRead.faults.count) engine code(s).")
             end(run: run)
         } catch {
             guard activeRun == run else { return }
@@ -484,13 +628,58 @@ final class ScanViewModel: ObservableObject {
         }
     }
 
+    private var categories: [ScanCategory] {
+        if scanningENET {
+            func category(_ name: String, mask: UInt8) -> ScanCategory {
+                guard let read = result?.faultRead else {
+                    return ScanCategory(name: name, codes: nil, status: enetFaultsRequested ? .failed : .notAttempted)
+                }
+                guard read.evaluatedStatusMask & mask != 0 else {
+                    return ScanCategory(name: name, codes: nil, status: .unavailable)
+                }
+                let codes = read.faults.filter { $0.supportedStatus & mask != 0 }.map(\.code)
+                return ScanCategory(name: name, codes: codes)
+            }
+            return [category("Pending", mask: 0x04), category("Confirmed", mask: 0x08)]
+        }
+        return [("Stored", "03"), ("Pending", "07"), ("Permanent", "0A")].map { name, command in
+            let mode = modeResults[command] ?? OBDModeResult(status: .notAttempted)
+            return ScanCategory(name: name, codes: mode.codes, status: mode.status, detail: mode.detail)
+        }
+    }
+
+    // Persist once at the terminal transition, including cancellation on backgrounding.
+    // The result screen, history and report all refer to the same frozen association.
+    private func recordScan(interrupted: Phase? = nil) {
+        // cancel() invalidates callbacks synchronously. Close only the outstanding
+        // request here; completed results survive, later commands were never sent.
+        if let command = inFlightMode {
+            let reason = interrupted == .cancelled ? "Cancelled while awaiting reply." : "Reply interrupted."
+            trackMode(command, outcome: OBDModeResult(status: .failed, detail: reason))
+        }
+        if !scanningENET {
+            for command in Self.obdCommands where modeResults[command] == nil {
+                append("\(command): not attempted.")
+            }
+        }
+        let categories = self.categories
+        let outcome = interrupted ?? (categories.allSatisfy { $0.status == .complete } ? .complete : .partial)
+        let vehicle = isDemo ? nil : garage.identify(scannedVIN: scannedVIN, selectedAtStart: selectedAtStart)
+        let details = ScanDetails(phase: outcome, categories: categories, vehicle: vehicle)
+        let date = genericResult?.finishedAt ?? result?.finishedAt ?? Date()
+        let codes = result?.faultRead.faults.map(\.code) ?? categories.flatMap { $0.codes ?? [] }
+        finishedAt = date
+        scanDetails = details
+        phase = outcome
+        history.record(date: date, codes: codes, sample: isDemo, details: details)
+    }
+
     private func fail(_ error: Error, run: UUID) {
         guard activeRun == run else { return }
         result = nil
         genericResult = nil
-        finishedAt = Date()
         errorMessage = error.localizedDescription
-        phase = error is CancellationError ? .cancelled : .failed
+        recordScan(interrupted: error is CancellationError ? .cancelled : .failed)
         append(error.localizedDescription)
         end(run: run)
     }
@@ -508,9 +697,8 @@ final class ScanViewModel: ObservableObject {
         scanTask = nil
         result = nil
         genericResult = nil
-        finishedAt = Date()
         errorMessage = message
-        phase = .cancelled
+        recordScan(interrupted: .cancelled)
         append(message)
     }
 
@@ -585,6 +773,7 @@ private final class DemoOBDChannel: AdapterCommandChannel {
         case "ATZ": return "ELM327 demo"
         case "ATE0", "ATL0", "ATS0", "ATH0", "ATSP0": return "OK"
         case "0100": return "4100BE3FA813"
+        case "ATDPN": return "A3" // Simulated legacy protocol.
         case "0902":
             return ([0x49, 0x02, 0x01] + Array("00000000000000001".utf8))
                 .map { String(format: "%02X", $0) }.joined()

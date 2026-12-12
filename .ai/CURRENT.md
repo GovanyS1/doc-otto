@@ -80,3 +80,19 @@ Garage uses NHTSA's public model-based recall API. A saved VIN can prefill
 year, make and model through vPIC with only model-identifying VIN characters.
 Manual search remains available. The official VIN-specific unrepaired-recall
 check opens on NHTSA.gov. Coverage shown in the warranty section is sample data.
+
+## ELM327 live data
+
+The iOS Live tab now monitors 16 standard Mode 01 readings over ELM327 Wi-Fi or BLE. Verify on an iPhone with each adapter type, including disconnect and background behavior. BMW ENET live data is outside this implementation.
+
+## Critical scan correctness (under review)
+
+BUG-001 through BUG-003 are implemented locally and remain uncommitted for independent review. See [the work packet](work/critical-scan-correctness.md) for validation, Xcode limits, and physical adapter checks. Earlier Live Data work remains in place.
+
+### Revision 2 follow-up
+
+BUG-001 and BUG-002 are back Under Review after protocol identification and partial-coverage fixes. See the [Revision 2 validation in the work packet](work/critical-scan-correctness.md#revision-2-bug-001-and-bug-002-only). Local edits remain uncommitted; full Xcode and vehicle validation are pending.
+
+### Revision 3 follow-up
+
+BUG-001 and BUG-003 are Under Review after the numbered CAN and interrupted VIN retention fixes. BUG-002 and BUG-008 record the supplied independent test review without new implementations. See the [Revision 3 work packet](work/critical-scan-correctness.md#revision-3-numbered-can-validation-and-interrupted-vin-retention). Local edits remain uncommitted; native Xcode and physical checks are pending.

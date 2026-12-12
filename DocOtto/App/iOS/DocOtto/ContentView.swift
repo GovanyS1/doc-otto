@@ -36,7 +36,7 @@ struct ContentView: View {
                         .padding(.bottom, garage.activeVehicle == nil ? 52 : 20)
 
                     if let vehicle = garage.activeVehicle {
-                        ActiveVehicleCard(vehicle: vehicle)
+                        ActiveVehicleCard(vehicle: vehicle, scanned: model.scanDetails?.vehicle, demo: model.isDemo)
                             .padding(.bottom, 32)
                     }
 
@@ -62,7 +62,7 @@ struct ContentView: View {
                         Text("Diagnostics")
                             .font(.title2.weight(.bold))
                         Spacer()
-                        if model.isDemo && model.hasResult {
+                        if model.isDemo {
                             Text("Sample data")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -104,35 +104,51 @@ struct ContentView: View {
                     .foregroundStyle(.secondary)
             }
             .accessibilityIdentifier("scanStatus")
-        } else if let error = model.errorMessage {
+        } else if let details = model.scanDetails {
             VStack(alignment: .leading, spacing: 6) {
-                Text(model.phase == .cancelled ? "Scan cancelled" : "Scan failed")
+                Text(details.phase.title)
                     .font(.subheadline.weight(.semibold))
-                Text(error)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            .accessibilityIdentifier("scanStatus")
-        } else if let result = model.result {
-            if result.faultRead.faults.isEmpty {
-                emptyMessage("No pending or confirmed engine codes found.")
-            } else {
-                LazyVStack(spacing: 10) {
-                    ForEach(result.faultRead.faults, id: \.code) { fault in
-                        DiagnosticCodeRow(
-                            code: fault.code,
-                            status: fault.supportedStatus & 0x08 != 0 ? "Confirmed" : "Pending"
-                        )
+                    .foregroundStyle(details.phase == .partial ? OttoTheme.amber : Color.primary)
+                    .accessibilityIdentifier("scanStatus")
+                if let error = model.errorMessage {
+                    Text(error)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                if details.phase != .complete {
+                    ForEach(details.categories, id: \.name) { category in
+                        LabeledContent("\(category.name) codes", value: category.countText)
+                            .font(.subheadline)
+                        if category.status == .partial, let detail = category.detail {
+                            Text(detail).font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                 }
             }
-        } else if let result = model.genericResult {
-            if result.codes.isEmpty {
+            .padding(.bottom, 10)
+            if let result = model.result {
+                if result.faultRead.faults.isEmpty && details.phase == .complete {
+                    emptyMessage("No pending or confirmed engine codes found.")
+                } else {
+                    LazyVStack(spacing: 10) {
+                        ForEach(result.faultRead.faults, id: \.code) { fault in
+                            DiagnosticCodeRow(
+                                code: fault.code,
+                                status: fault.statusLabels.filter { $0 == "Pending" || $0 == "Confirmed" }
+                                    .joined(separator: " · ")
+                            )
+                        }
+                    }
+                }
+            } else if details.phase == .complete && model.genericResult?.codes.isEmpty == true {
                 emptyMessage("No emissions-related diagnostic codes found.")
             } else {
+                // A cancelled scan can still contain verified replies from earlier modes.
                 LazyVStack(spacing: 10) {
-                    ForEach(result.codes) { item in
-                        DiagnosticCodeRow(code: item.code, status: item.status.rawValue.capitalized)
+                    ForEach(details.categories, id: \.name) { category in
+                        ForEach(category.codes ?? [], id: \.self) { code in
+                            DiagnosticCodeRow(code: code, status: category.name)
+                        }
                     }
                 }
             }
@@ -241,7 +257,7 @@ struct PrototypeSettingsView: View {
     }
 }
 
-private struct ConnectionView: View {
+struct ConnectionView: View {
     @ObservedObject var model: ScanViewModel
     @Environment(\.dismiss) private var dismiss
     @StateObject private var discovery = BLEDiscovery()
