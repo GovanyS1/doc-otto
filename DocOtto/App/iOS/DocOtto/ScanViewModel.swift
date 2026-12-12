@@ -180,7 +180,7 @@ final class ScanViewModel: ObservableObject {
                         host: String, port: String, peripheralID: UUID?, peripheralName: String,
                         blePreset: BLEUARTPreset, service: String, write: String,
                         notify: String, withResponse: Bool, autoDiscoverENET: Bool = false) throws {
-        guard !isScanning else { throw DiagnosticError.busy }
+        guard !isScanning, !isLive else { throw DiagnosticError.busy }
         let host = host.trimmingCharacters(in: .whitespacesAndNewlines)
         let port = port.trimmingCharacters(in: .whitespacesAndNewlines)
         if medium == .wifi {
@@ -216,7 +216,7 @@ final class ScanViewModel: ObservableObject {
     }
 
     func startScan() {
-        guard !isScanning else { return }
+        guard !isScanning, !isLive else { return }
         let run = begin(demo: false)
         do {
             switch medium {
@@ -236,24 +236,10 @@ final class ScanViewModel: ObservableObject {
                         execute(transport: transport, run: run, target: "BMW engine ECU")
                     }
                 } else {
-                    guard let port = UInt16(portString), port > 0 else {
-                        throw DiagnosticError.invalidConfiguration("Enter an ELM327 TCP port from 1 to 65535.")
-                    }
-                    let config = try TCPAdapterConfiguration(host: enteredHost, port: port)
-                    endpointPort = config.port
-                    scannedProtocol = "Generic SAE J1979 / ELM327"
-                    try executeGeneric(connection: .wifi(config), run: run)
+                    try executeELMScan(run: run)
                 }
             case .bluetooth:
-                guard let peripheralID else {
-                    throw DiagnosticError.invalidConfiguration("Select a Bluetooth LE adapter in Connection.")
-                }
-                let profile = try blePreset.profile(id: peripheralID, service: customService,
-                                                    write: customWrite, notify: customNotify,
-                                                    withResponse: customWithResponse)
-                selectedConnection = "Bluetooth LE: \(peripheralName.isEmpty ? peripheralID.uuidString : peripheralName)"
-                scannedProtocol = "Generic SAE J1979 / ELM327 over BLE UART"
-                try executeGeneric(connection: .ble(profile), run: run)
+                try executeELMScan(run: run)
             }
         } catch {
             fail(error, run: run)
@@ -261,7 +247,7 @@ final class ScanViewModel: ObservableObject {
     }
 
     func startDemo() {
-        guard !isScanning else { return }
+        guard !isScanning, !isLive else { return }
         let run = begin(demo: true)
         append("Demo uses synthetic data. No adapter connection is made.")
         scannedProtocol = "Generic OBD-II simulated replies"
@@ -277,10 +263,13 @@ final class ScanViewModel: ObservableObject {
     /// Call only when the scene enters the background, not when it becomes
     /// inactive for the Local Network system permission prompt.
     func suspend() {
+        stopLive()
         stop(message: "Scan stopped when the app entered the background. Run a new scan.")
     }
 
     func reset() {
+        stopLive()
+        liveError = nil
         if isScanning { cancel() }
         activeRun = nil
         result = nil
@@ -393,9 +382,90 @@ final class ScanViewModel: ObservableObject {
         return run
     }
 
-    private func executeGeneric(connection: GenericConnection, run: UUID) throws {
+    private func elmConnection() throws -> GenericConnection {
+        switch medium {
+        case .wifi:
+            guard wifiProtocol == .standard else {
+                throw DiagnosticError.invalidConfiguration("Choose Universal OBD-II (ELM327) in Connection.")
+            }
+            guard let port = UInt16(portString), port > 0 else {
+                throw DiagnosticError.invalidConfiguration("Enter an ELM327 TCP port from 1 to 65535.")
+            }
+            return .wifi(try TCPAdapterConfiguration(host: host.trimmingCharacters(in: .whitespacesAndNewlines),
+                                                      port: port))
+        case .bluetooth:
+            guard let peripheralID else {
+                throw DiagnosticError.invalidConfiguration("Select a Bluetooth LE adapter in Connection.")
+            }
+            return .ble(try blePreset.profile(id: peripheralID, service: customService,
+                                             write: customWrite, notify: customNotify,
+                                             withResponse: customWithResponse))
+        }
+    }
+
+    private func executeELMScan(run: UUID) throws {
+        let connection = try elmConnection()
+        switch connection {
+        case .wifi(let config):
+            endpointPort = config.port
+            scannedProtocol = "Generic SAE J1979 / ELM327"
+        case .ble(let profile):
+            selectedConnection = "Bluetooth LE: \(peripheralName.isEmpty ? profile.peripheralID.uuidString : peripheralName)"
+            scannedProtocol = "Generic SAE J1979 / ELM327 over BLE UART"
+        }
         let channel = try channelFactory(connection)
         executeGeneric(channel: channel, run: run, target: "OBD-II emissions ECU")
+    }
+
+    struct Reading {
+        let value: Double
+        let time = Date()
+    }
+
+    @Published private(set) var isLive = false
+    @Published private(set) var sensors: [LivePID] = []
+    @Published private(set) var readings: [LivePID: Reading] = [:]
+    @Published private(set) var liveError: String?
+    private var liveRun: UUID?
+    private var liveTask: Task<Void, Never>?
+    private var liveChannel: (any AdapterCommandChannel)?
+
+    func startLive() {
+        guard !isScanning, !isLive else { return }
+        liveError = nil
+        do {
+            let channel = try channelFactory(elmConnection())
+            let run = UUID()
+            liveChannel = channel
+            liveRun = run
+            isLive = true
+            liveTask = Task { [weak self] in
+                do {
+                    try await LiveOBD.monitor(channel, onDiscovery: { [weak self] found in
+                        guard let self, self.liveRun == run else { return }
+                        self.sensors = found
+                    }, onReading: { [weak self] pid, value in
+                        guard let self, self.liveRun == run else { return }
+                        self.readings[pid] = value.map { Reading(value: $0) }
+                    })
+                } catch {
+                    guard let self, self.liveRun == run else { return }
+                    self.liveError = error.localizedDescription
+                }
+                if self?.liveRun == run { self?.stopLive() }
+            }
+        } catch { liveError = error.localizedDescription }
+    }
+
+    func stopLive() {
+        liveRun = nil
+        liveTask?.cancel()
+        liveChannel?.disconnect()
+        liveChannel = nil
+        liveTask = nil
+        isLive = false
+        sensors = []
+        readings = [:]
     }
 
     private func executeGeneric(channel: any AdapterCommandChannel, run: UUID, target: String) {

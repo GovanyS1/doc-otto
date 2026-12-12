@@ -51,7 +51,7 @@ import XCTest
         XCTFail("Request never started")
     }
 
-    func testConfigurationAcceptsOnlyExplicitLocalUnicastEndpoints() throws {
+    func testConfigurationAcceptsOnlyExplicitLocalUnicastEndpoints() async throws {
         for host in ["10.0.0.1", "172.16.2.1", "172.31.2.1", "192.168.4.1", "169.254.22.17"] {
             XCTAssertEqual(try ENETConfiguration(host: host).host, host)
         }
@@ -68,7 +68,7 @@ import XCTest
         }
     }
 
-    func testExactReadOnlyRequestBytesAndIncrementalDecoder() throws {
+    func testExactReadOnlyRequestBytesAndIncrementalDecoder() async throws {
         let config = try ENETConfiguration(host: "192.168.4.1")
         XCTAssertEqual(HSFZFrame.request(.vin, configuration: config).bytes,
                        [0, 0, 0, 5, 0, 1, 0xF4, 0x12, 0x22, 0xF1, 0x90])

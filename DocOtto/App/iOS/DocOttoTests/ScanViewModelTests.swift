@@ -199,6 +199,34 @@ final class ScanViewModelTests: XCTestCase {
         XCTAssertFalse(model.canExport)
     }
 
+    func testLiveOwnsConnectionAndStopsOnBackground() async throws {
+        let fake = GenericTestChannel()
+        fake.live = true
+        let model = ScanViewModel(defaults: defaults(), channelFactory: { _ in fake })
+        model.host = "192.168.4.1"
+        model.startLive()
+        model.startScan()
+        XCTAssertFalse(model.isScanning)
+        try await waitFor { model.readings[.rpm]?.value == 1726 }
+        XCTAssertEqual(model.sensors, [.rpm])
+        model.suspend()
+        XCTAssertTrue(fake.closed)
+        XCTAssertFalse(model.isLive)
+        XCTAssertTrue(model.readings.isEmpty)
+        XCTAssertNil(model.genericResult)
+    }
+
+    func testLiveRejectsENETBeforeOpeningChannel() {
+        let model = ScanViewModel(defaults: defaults(), channelFactory: { _ in
+            XCTFail("Unexpected ELM connection")
+            return GenericTestChannel()
+        })
+        model.wifiProtocol = .bmwENET
+        model.startLive()
+        XCTAssertFalse(model.isLive)
+        XCTAssertNotNil(model.liveError)
+    }
+
     func testGenericWiFiSendsStandardOBDRequestsAndExportsCodes() async throws {
         let fake = GenericTestChannel()
         let model = ScanViewModel(defaults: defaults(), channelFactory: { _ in fake })
@@ -318,6 +346,7 @@ final class ScanViewModelTests: XCTestCase {
 }
 @MainActor
 private final class GenericTestChannel: AdapterCommandChannel {
+    var live = false
     var commands: [String] = []
     var closed = false
     func connect() async throws {}
@@ -326,7 +355,8 @@ private final class GenericTestChannel: AdapterCommandChannel {
         switch command {
         case "ATZ": return "ELM327"
         case "ATE0", "ATL0", "ATS0", "ATH0", "ATSP0": return "OK"
-        case "0100": return "4100BE3FA813"
+        case "0100": return live ? "410000100000" : "4100BE3FA813"
+        case "010C": return "410C1AF8"
         case "0902": return "NO DATA"
         case "03": return "430133"
         case "07": return "470000"

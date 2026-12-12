@@ -241,7 +241,7 @@ struct PrototypeSettingsView: View {
     }
 }
 
-private struct ConnectionView: View {
+struct ConnectionView: View {
     @ObservedObject var model: ScanViewModel
     @Environment(\.dismiss) private var dismiss
     @StateObject private var discovery = BLEDiscovery()
