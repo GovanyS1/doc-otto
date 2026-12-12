@@ -103,7 +103,7 @@ private struct AddVehicleView: View {
                             error = nil
                         }
                 } header: {
-                    Text("Enter VIN")
+                    Text("Enter VIN Manually")
                 } footer: {
                     Text("\(vin.count)/17 characters. This prototype stores the VIN on this phone only. Letters and numbers; no I, O, or Q.")
                 }
@@ -168,7 +168,7 @@ private struct VehicleOverviewView: View {
                     Button("Warranty & Recalls", action: onWarranty)
                     placeholder("Repair log", "Placeholder — repair history will be added later.")
                     placeholder("Service Bulletins", "Placeholder — bulletin retrieval will be added later.")
-                    placeholder("Service Manual", "Placeholder - service m")
+                    placeholder("Service Manual", "Placeholder - service manuals will be added later.")
                     
                 }
             } else {
