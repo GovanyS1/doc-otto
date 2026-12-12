@@ -2,7 +2,9 @@
 
 Status: Closed on 2026-12-12 after independent software review. See the [bug tracker](../BUGS.md) and [device validation checklist](../VALIDATION.md).
 
-## Fixes
+The iOS branch includes these fixes in `990526a`, merged with the earlier Live changes in `90d5f6a`. Independent review passed 85 Swift diagnostic tests and 48 iOS model tests on Linux. The revision notes below preserve the test results at each stage.
+
+## Initial fixes
 
 - ELM327 Modes 03, 07 and 0A accept legacy DTC pairs and ISO 15765-4 replies with a verified count. Reject contradictory framing, malformed payloads, truncated declared frames and empty/missing replies. An explicit zero count is valid; `NO DATA` is not a clean read. Preserve good results from completed modes when an optional mode is unavailable. Keep the required Mode 03 failure and cancellation behavior. See [ELM327 datasheet, pp. 14 and 35](https://www.elmelectronics.com/wp-content/uploads/2017/01/ELM327DS.pdf#page=35).
 - Scan results, history and share reports distinguish complete, partial, failed and cancelled. An unavailable category stays unavailable rather than becoming zero. BMW pending and confirmed are assessed from the ECU's evaluated status mask. Keep readable codes from successful categories.
@@ -20,11 +22,11 @@ Status: Closed on 2026-12-12 after independent software review. See the [bug tra
 
 On an iPhone, test ELM327 BLE and Wi-Fi with a CAN car, another supported legacy protocol if available, and BMW ENET. On a stationary vehicle compare codes to a trusted scanner without clearing or inducing any codes. Verify partial and cancelled scan presentation, JSON report and history, matching and mismatch behavior with two profiles, and no binding when VIN is unavailable. Verify the Live tab still starts and stops independently.
 
-No commit, push, merge, deployment, or vehicle writes.
+The initial review used local changes and simulated diagnostics.
 
 ## Revision 2: BUG-001 and BUG-002 only
 
-Status: Under Review. BUG-003 implementation and tracker entry are unchanged.
+Revision 2 addressed BUG-001 and BUG-002. BUG-003 was revisited in Revision 3.
 
 - Generic DTC scans ask the adapter `ATDPN` after `0100`. A bare ID is manual; prefix `A` indicates automatic selection. IDs 1–5 identify supported legacy formats, and 6–9 identify ISO 15765-4 CAN. Unknown, rejected or malformed protocol replies do not justify guessing an unnumbered payload's format. Explicit, validated numbering can establish CAN; contradictory evidence is rejected. J1939/custom protocols are not treated as generic OBD-II. See [ELM327 datasheet, pp. 17 and 35](https://www.elmelectronics.com/wp-content/uploads/2017/01/ELM327DS.pdf#page=17). Live Data does not issue the new adapter query.
 - Accepted codes are deduplicated. Independently framed valid entries are kept when other responses reject or fail payload validation, with coverage marked partial and no ECU ID inferred. Ambiguous framing fails closed. A transport failure stops later requests; cancellation does not turn partial data into a clean result.
@@ -38,7 +40,7 @@ Status: Under Review. BUG-003 implementation and tracker entry are unchanged.
 
 The ordinary Linux suites passed: 77 Swift diagnostics, 40 iOS model/Garage/history plus 4 recall, 18 Windows prototype and 35 Android core tests. A separate scratch probe verified the three before and after cases. Android BLE sources also compiled against the Android API 35 SDK. Swift syntax and direct Git whitespace checks passed. The Windows `ai validate` wrapper still reports CRLF in unchanged files. The iOS harness substitutes Apple transports/Combine and does not replace native Xcode; Mac Core was offline.
 
-On stationary vehicles, compare to a trusted read-only scanner: test ELM327 Wi-Fi/BLE on ISO CAN and legacy, protocol identification on compatible and older clone adapters, mixed/unavailable replies, cancellation, and BMW ENET masks. Sweep the history and export for the same states and verify the existing VIN association. An adapter with neither a reliable protocol response nor explicit CAN framing may report valid-looking positive data as unavailable by design. Physical results remain unverified; no changes committed or published.
+On stationary vehicles, compare to a trusted read-only scanner: test ELM327 Wi-Fi/BLE on ISO CAN and legacy, protocol identification on compatible and older clone adapters, mixed/unavailable replies, cancellation, and BMW ENET masks. Sweep the history and export for the same states and verify the existing VIN association. An adapter with neither a reliable protocol response nor explicit CAN framing may report valid-looking positive data as unavailable by design. Physical results remain unverified.
 
 ## Revision 3: numbered CAN validation and interrupted VIN retention
 
@@ -56,4 +58,4 @@ Added 7 generic framing tests, 1 BMW-reader timing test and 8 app-model tests, a
 
 Validation: 85 Swift diagnostic tests, 48 iOS model tests using a Linux harness, 4 recall-client tests, 18 Windows prototype tests and 35 Android core tests passed. Android BLE compiled with API 35. Separately reproduced both before and after fixtures. Swift syntax parsed for the 16 changed/additional Swift files in the validation copy; direct Git whitespace checks passed. Windows `ai validate` still flags unchanged CRLF lines. Mac Core was offline, so native Xcode/simulator and physical results remain unverified.
 
-Validate on an iPhone with a real ELM327 Wi-Fi/BLE CAN adapter, a supported legacy adapter, and BMW ENET. Compare codes without clearing or inducing faults on a stationary vehicle. Check actual numbered VIN and DTC frames, adapter-specific padding, and known/unmatched VIN retention through cancellation/disconnect and subsequent scans. Only normal-addressing CAF frame widths and unpadded or zero-padded final frames are verified here; nonstandard output fails closed. No new vehicle commands, commits, pushes or merges.
+Validate on an iPhone with a real ELM327 Wi-Fi/BLE CAN adapter, a supported legacy adapter, and BMW ENET. Compare codes without clearing or inducing faults on a stationary vehicle. Check actual numbered VIN and DTC frames, adapter-specific padding, and known/unmatched VIN retention through cancellation/disconnect and subsequent scans. Only normal-addressing CAF frame widths and unpadded or zero-padded final frames are verified here; nonstandard output fails closed. Revision 3 added no vehicle commands.

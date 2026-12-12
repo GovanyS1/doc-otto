@@ -1,6 +1,6 @@
 # Architecture
 
-Doc Otto has an iOS vehicle-diagnostics product roadmap, reusable diagnostic libraries in Swift and Android/Java, and a runnable SwiftUI MHD Wi-Fi prototype. The product roadmap includes both Wi-Fi and BLE scanner transports. MHD Universal in ENET mode is the current iOS prototype target; production-supported compatibility still requires physical validation.
+The SwiftUI app uses a local Swift package for generic ELM327 diagnostics over Wi-Fi or BLE and BMW ENET diagnostics over Wi-Fi. The Android library and Windows experiment are separate projects. See the [device checklist](VALIDATION.md) for physical compatibility checks.
 
 ## Current Direction
 
@@ -26,7 +26,7 @@ Keep scanner communication, transport, code parsing, diagnostic content, persist
 - Report generation and normal iOS sharing.
 - Optional NHTSA and Supabase integrations behind explicit service boundaries.
 
-The native Swift package includes Apple Network.framework ENET Wi-Fi and Core Bluetooth transports. The iOS prototype persists only the manually configured endpoint and exports reports on user action. No production-supported OBD adapter, vehicle CAN route, full persistence layer, or distributable generic-DTC dataset has been selected yet.
+The iOS app stores connection preferences, Garage profiles and scan history locally. Live samples remain in memory. The app generates JSON reports on request. The optional database demo uses Keychain for its saved key and does not synchronize scans.
 
 ## Local Windows Feasibility Experiment
 
@@ -49,11 +49,11 @@ The native Swift package includes Apple Network.framework ENET Wi-Fi and Core Bl
 - `HSFZDecoder` handles partial and combined TCP frames. `ENETTransport` excludes gateway ACKs from results, matches addresses/services, enforces fixed deadlines, bounds traces, and invalidates malformed or cancelled sessions.
 - `ScanViewModel` owns each fresh scan, freezes its endpoint, rejects overlapping starts, clears stale results, and prevents cancelled callbacks from updating later runs.
 - Backgrounding cancels the scan; becoming inactive for an iOS permission prompt does not. The Info.plist supplies Local Network permission text.
-- Manual Wi-Fi joining and unicast TCP avoid requiring Apple's restricted multicast/broadcast entitlement. Discovery is deferred.
+- Manual Wi-Fi joining and unicast TCP work without broadcast discovery. Optional HSFZ discovery uses UDP 6811 and requires the multicast entitlement on a physical iPhone.
 - UI includes connection setup, typed progress, raw codes/statuses, explicit synthetic demo, log and local JSON share sheet. Changing a saved host clears previous results.
-- Only the host is persisted in preferences. Reports are created on user action and include source, endpoint, timestamps, status masks, errors and available wire frames. Failed/cancelled results encode faults as null.
+- BMW reports include source, endpoint, timestamps, status masks, errors and available frames. An interrupted BMW read can retain a verified VIN even when the fault list is unknown.
 - Shared-core tests include a native TCP loopback gateway; app tests cover state, cancellation and export. Software tests do not establish physical iPhone/MHD compatibility.
-- The generic OBD-II roadmap, existing BLE library, Android library and Windows prototype remain separate from this narrowly scoped raw-engine experiment.
+- The generic ELM327 scanner shares the app and scan model with BMW ENET. The two paths use separate request formats and decoders.
 
 ## iOS Garage Recall Lookup
 
@@ -65,16 +65,16 @@ VIN-specific status, and only that user-initiated link sends the full saved VIN.
 
 ## Native Bluetooth Diagnostic Logic
 
-`DocOtto/App/Diagnostics` is a Swift package with no UI or app executable. It is an enhanced raw-UDS experiment and reusable foundation, separate from the generic OBD-II product promise.
+The [Swift package](../DocOtto/App/Diagnostics/README.md) provides generic OBD-II and raw UDS readers. Both can use the BLE byte stream. The iOS app uses the generic reader for BLE scans.
 
 - DMEReader creates a fresh transport for each scan and reads VIN followed by pending/confirmed raw UDS faults.
-- CoreBluetoothByteStream connects only to an explicitly selected BLE peripheral using configured GATT UUIDs and write mode. The future host app must provide Bluetooth permission text and peripheral selection.
+- CoreBluetoothByteStream connects to an explicitly selected BLE peripheral using configured GATT UUIDs and write mode. The iOS app supplies permission text and peripheral selection.
 - PromptCommandChannel owns ASCII prompt framing, serialized commands, bounded replies, deadlines, cancellation, and a bounded in-memory trace.
 - ELM327Transport uses explicit physical 11-bit CAN request/response IDs and bit rate, raw CAN formatting, receive filtering, and adapter-managed ISO-TP flow control. No actual adapter/vehicle profile is bundled.
 - ISOTPAssembler and UDS parsers reject incomplete, mismatched, duplicate, and unsupported replies. Read failures throw instead of producing an empty fault list; supported/unsupported status masks remain explicit.
-- Only VIN and pending/confirmed fault reads are exposed. A complete VIN rejection allows the code read; an incomplete VIN transaction stops the scan. Timeout/cancellation invalidates the session.
+- The raw UDS reader requests VIN and pending/confirmed faults. A complete VIN rejection allows the code read. An incomplete VIN transaction, timeout or cancellation ends the session.
 - Linux tests use simulated streams. Apple SDK compilation is now exercised by the iOS app in Swift 5 mode; existing delegate-isolation warnings remain in the BLE implementation. Actual iPhone/BLE-adapter/vehicle behavior is unverified.
-- The BLE package path includes no UI, web server, manufacturer descriptions, permanent-code reads, generic OBD-II service 03, clearing, ECU discovery, coding, programming, or authentication bypass. The separate iOS app currently integrates ENET Wi-Fi only.
+- GenericOBDReader and LiveOBD use the prompt channel directly for ELM327 Wi-Fi and BLE. The separate raw CAN transport requires explicit addressing and remains experimental.
 
 ## Android Diagnostic Counterpart
 
@@ -107,11 +107,11 @@ LiveOBD shares generic ELM initialization with fault scanning. It follows suppor
 
 ## Scan completeness and vehicle identity
 
-A read that did not happen or could not be interpreted stays unavailable. Only a validated empty response carries an explicit zero. Generic Mode 03/07/0A status and BMW evaluated status masks travel from the scanner through the model to history and reports. A history entry captures scan outcome and VIN-based association at scan time; it never follows later Garage selection changes. A demo or missing VIN cannot attach real results to the sample Civic.
+Categories distinguish complete, partial, unsupported, unavailable, failed and unattempted reads. Only a validated empty response carries an explicit zero. Generic Mode 03/07/0A status and BMW evaluated status masks travel from the scanner through the model to history and reports. A history entry captures scan outcome and VIN-based association at scan time; it never follows later Garage selection changes. A demo or missing VIN cannot attach real results to the sample Civic.
 
 ### Generic protocol evidence and partial ECU coverage
 
-Generic fault scans use the adapter's active protocol from `ATDPN` (after the initial capability probe) or trustworthy numbered ISO-TP framing. Headerless unknown-format replies are never guessed. After independent decoding, an accepted payload can carry codes with incomplete coverage. Track each actual diagnostic request so an unattempted mode is not indistinguishable from a timeout or unsupported response. Live Data and BMW ENET keep their existing request flows.
+Generic fault scans use the adapter's active protocol from `ATDPN` (after the initial capability probe) or trustworthy numbered ISO-TP framing. Headerless unknown-format replies are never guessed. After independent decoding, an accepted payload can carry codes with incomplete coverage. The model records issued requests and distinguishes skipped modes from timeouts and unsupported responses. Live Data and BMW ENET keep their existing request flows.
 
 ### Numbered CAN framing and scan-session VIN
 

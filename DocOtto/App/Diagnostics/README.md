@@ -1,6 +1,15 @@
 # Doc Otto diagnostic logic
 
-This Swift package contains reusable iOS diagnostic logic for ENET Wi-Fi and configurable BLE/ELM327 CAN connections. It has no screens or app executable. It targets iOS 16+ and macOS 13+; the protocol core and simulated transports also run on Linux. The runnable SwiftUI MHD prototype is in [../iOS](../iOS/README.md).
+The [iOS app](../iOS/README.md) uses this Swift package for ELM327 over Wi-Fi TCP or BLE UART and BMW ENET over Wi-Fi. It targets iOS 16+ and macOS 13+. Linux can run the protocol core and simulated tests.
+
+## Generic OBD-II over ELM327
+
+The app supplies a fresh `PromptCommandChannel` backed by a Wi-Fi or BLE stream. Both readers initialize the adapter and probe Mode 01 with `0100`. They use one command at a time and close the channel on exit.
+
+- **Fault scans** use `GenericOBDReader`. After the probe, `ATDPN` identifies the active protocol. The reader requests VIN (`0902`), stored (`03`), pending (`07`) and permanent (`0A`) codes. If protocol identification fails, only validated numbered CAN frames can establish the format. A missing or invalid stored-code result fails the scan.
+- **Live monitoring** uses `LiveOBD.monitor`. It follows support masks through `0140` when advertised and polls the supported subset of 16 readings. Missing or conflicting readings have no numeric value.
+
+Use the mode result status alongside its codes. A valid response from one ECU can coexist with a rejected response from another. In that case the reader retains the valid codes and marks coverage partial. A transport failure ends further requests. The app records skipped modes as unattempted.
 
 ## ENET Wi-Fi integration
 
@@ -20,7 +29,7 @@ let result = try await DMEReader { transport }.scan(targetLabel: "test vehicle")
 
 Use these APIs from the main actor. The reader closes each session on completion or failure. Connections and requests have fixed deadlines, including response-pending handling; framing, write, cancellation, and disconnect failures leave code status unknown. Gateway acknowledgements alone do not count as ECU results. The latest 128 trace events are retained, with wire-frame text limited to 512 bytes per event and marked on truncation. Physical MHD/iPhone compatibility remains unverified.
 
-## BLE assumptions and current limits
+## Experimental raw UDS over BLE — assumptions and limits
 
 - The connection is **Bluetooth Low Energy**, using a documented UART-style GATT service carrying ELM327-compatible ASCII commands.
 - The adapter supports classical CAN, normal ISO-TP addressing, raw frame output, receive filters, and configurable automatic flow control.
@@ -30,7 +39,7 @@ Use these APIs from the main actor. The reader closes each session on completion
 - BMW DME access through a BLE adapter is unverified. Some vehicles require other routing, extended addressing, gateway access, or protocols not implemented here. The existing MHD Wi-Fi experiment is a different connection path.
 - Bluetooth Classic serial adapters, 29-bit CAN, CAN FD, ECU discovery/address guessing, code clearing, session changes, coding, programming, and security access are outside this implementation.
 
-## Files and scan flow
+## Raw UDS files and scan flow
 
 | File | Responsibility |
 |---|---|
@@ -51,7 +60,7 @@ FaultRead.faults can be an empty list only after a valid positive ECU response. 
 
 A response-pending reply can precede a final response within one bounded adapter transaction. Pending without a final response is inconclusive; the package does not resend the request or extend the deadline indefinitely.
 
-## Integrating BLE with an iOS app
+## Integrating raw UDS over BLE with an iOS app
 
 Open Package.swift in Xcode or add this directory as a local Swift package. Import DocOttoDiagnostics from the app target. The containing app must include an NSBluetoothAlwaysUsageDescription string explaining its adapter connection; the library does not supply an app Info.plist.
 

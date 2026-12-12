@@ -1,12 +1,12 @@
-# Doc Otto — native iOS MHD Wi-Fi prototype
+# Doc Otto for iOS
 
-A runnable SwiftUI app for the **MHD Universal adapter in ENET mode** and the
-**test vehicle**, using the same raw engine-read path as the Windows experiment.
-Open `DocOtto.xcodeproj` in Xcode. The minimum deployment target is **iOS 16**.
+Open `DocOtto.xcodeproj` in Xcode. The SwiftUI app targets iOS 16 and later.
+Use a compatible ELM327 adapter for generic emissions codes and live readings,
+or choose BMW MHD ENET for raw engine faults. Both paths are read-only.
 
-The app reads the VIN and pending/confirmed engine fault records, shows raw
-six-digit hexadecimal codes and status flags, and can share a local JSON report.
-A clearly marked demo lets you explore the interface without an adapter.
+See the [current handoff](../../../.ai/CURRENT.md) and [device checklist](../../../.ai/VALIDATION.md).
+Physical iPhone compatibility remains unverified for both paths.
+
 ## Live data with ELM327
 
 Open **Live**, tap the connection row, and select **Universal OBD-II (ELM327)**
@@ -29,11 +29,6 @@ The supplied duck-and-wrench artwork is the app icon and the small logo in the
 home screen header. Its App Store icon export has a white opaque background and
 is built into the Xcode asset catalog, with no additional image dependencies.
 
-**Hardware status:** iPhone/MHD/test-vehicle communication has not yet been
-validated for this iOS implementation. Initial Windows hardware test reports are the
-basis for the transport choice, not proof of iPhone compatibility. Simulator and
-loopback results are software evidence only.
-
 ## Open and run
 
 On macOS with Xcode installed, from the repository root:
@@ -44,10 +39,9 @@ open DocOtto/App/iOS/DocOtto.xcodeproj
 
 1. Select the **DocOtto** scheme.
 2. Choose an installed iPhone simulator and press **Run**.
-3. Tap **Explore with sample data** to see the demo, or open **Connection**
-   to configure a real endpoint. The normal launch has no host or results.
-4. The demo banner, sample VIN label, and report source identify synthetic data.
-   Tap **Exit demo** to return to the initial screen.
+3. For a simulated fault scan, add `--demo` under **Edit Scheme → Run → Arguments**
+   in a Debug configuration and relaunch. Remove it for a normal launch.
+4. For a real scan, open **Settings → Connection settings** and choose an adapter.
 
 The project uses the sibling `../Diagnostics` local Swift package. Keep the
 repository directory structure intact; no third-party package download is needed.
@@ -61,6 +55,19 @@ Device Management** on the iPhone and trust the developer certificate for the
 Apple Account used to sign this app, then launch Doc Otto again. This is separate
 from Developer Mode and the computer-pairing trust prompt.
 
+## Connect to an ELM327 adapter
+
+1. With the vehicle parked and ignition on, open **Settings → Connection settings**.
+2. For **Wi-Fi**, join the adapter network, select **Universal OBD-II (ELM327)**
+   and enter the documented host and TCP port. Check the address when switching
+   between Wi-Fi protocols because they currently share the saved host.
+3. For **Bluetooth BLE**, tap **Search for BLE scanners**, select the device and
+   use its documented FFE0/FFE1, Nordic UART or custom GATT profile. Bluetooth
+   Classic serial adapters are outside this path.
+4. Save, open **Scan** and tap **Scan now**. Grant the requested local network
+   or Bluetooth permission. See the [diagnostic package](../Diagnostics/README.md)
+   for protocol detection and request details.
+
 ## Connect to the MHD adapter
 
 1. Park the vehicle and switch the ignition on.
@@ -69,13 +76,13 @@ from Developer Mode and the computer-pairing trust prompt.
 3. Close MHD and other diagnostic apps using the adapter.
 4. In the iPhone's Wi-Fi Settings, join the adapter network with its configured
    password. This network does not need internet access.
-5. In Doc Otto, open **Connection**, choose **Wi-Fi** and **BMW MHD ENET (legacy)**,
-   and leave **Find BMW gateway automatically** enabled. Save without entering an IP.
-   Alternatively turn this off and enter the **verified diagnostic gateway IPv4 address**.
-6. Tap **Connect & read codes** and allow **Local Network** access when prompted.
-   Keep Doc Otto in the foreground until it completes.
-7. Inspect the VIN, raw codes, and status labels. Use **Scan log** or **Share report**
-   to preserve diagnostic evidence, including failed scans.
+5. In **Settings → Connection settings**, select **Wi-Fi → BMW MHD ENET (legacy)**.
+   Without the multicast entitlement, disable **Find BMW gateway automatically**
+   and enter a verified diagnostic gateway IP. With the entitlement, automatic
+   discovery is also available. Save the connection.
+6. Open **Scan**, tap **Scan now** and allow **Local Network** access when prompted.
+   Keep Doc Otto in the foreground until the scan ends.
+7. In **Settings → Last scan**, open **Scan log** or **Share report**.
 
 ### Automatic discovery and the Apple entitlement
 
@@ -85,7 +92,7 @@ to UDP broadcast port **6811** on the iPhone's Wi-Fi interface, waits up to
 TCP **6801** at the responding gateway's actual IPv4 source address. It never
 guesses the router address or scans IP ranges. If more than one gateway replies,
 the scan stops instead of selecting an arbitrary car. Discovery is initiated
-only after the user taps **Connect & read codes**. It can be cancelled, and does
+only after the user taps **Scan now**. It can be cancelled, and does
 not transmit any vehicle control or write commands.
 
 **Physical iOS restriction:** Apple requires the restricted
@@ -121,21 +128,25 @@ flow. Its Info.plist includes `NSLocalNetworkUsageDescription`.
 
 ## What a result means
 
-| Result | Meaning |
+| Outcome | Meaning |
 | --- | --- |
-| Engine codes returned | A complete matching engine ECU response was received and parsed. |
-| Zero codes | The ECU successfully returned no records for the supported requested statuses. Other modules were not scanned. |
-| Failed or cancelled | Code status is unknown. The UI clears previous results and the report uses `faults: null`. |
-| Demo | Synthetic results from an in-process simulated transport; no network connection. |
+| Complete | All requested fault categories returned usable results. Zero codes applies only to those categories. |
+| Partial | Some coverage is missing. Valid codes from responding ECUs remain visible. |
+| Failed or cancelled | The scan ended early. Check individual categories for completed reads and skipped requests. |
+
+ELM327 scans cover stored, pending and permanent emissions codes. The app
+distinguishes unsupported, unavailable, failed and unattempted requests.
+A missing VIN does not by itself mean fault coverage was partial.
+
+### BMW engine results
 
 The request filter is pending **or** confirmed (`0C`). If the ECU advertises
 only one of those status bits, the app shows the missing category as unknown.
 It never labels unavailable status support as absence of faults.
 
-These are raw three-byte UDS engine codes. They are not automatically generic
-OBD-II `Pxxxx` codes. No definitions, repair diagnoses, full-module scan, live
-data, code clearing, coding, programming, session changes, ECU resets, security
-access, or arbitrary request entry is provided.
+BMW ENET displays raw three-byte UDS engine codes. The app does not translate
+them into generic OBD-II codes or provide repair diagnoses. This path has no
+live monitoring, full-module scans, fault clearing or vehicle controls.
 
 A completed scan closes the connection. **Scan complete** is a result from that
 time, not a persistent connected state. Each new scan creates a fresh connection.
@@ -151,16 +162,16 @@ and demo scans. There is no automatic upload, account, API key, or paid service.
 The report includes:
 
 - Source (vehicle/demo), immutable scanned endpoint, start/end timestamps and outcome.
-- VIN when available, raw fault codes, raw/supported status flags and requested/
-  evaluated/unavailable status masks.
+- Validated VIN and Garage match when available, including after an interruption.
+- For ELM327, issued requests in `obd_modes` and per-mode outcomes in `diagnostic_modes`.
+- For BMW, raw fault codes, status flags and requested, evaluated and unavailable masks.
 - Errors and available diagnostic frames.
 - Explicit physical-device validation status.
 
 Trace storage is bounded to the latest 128 events. Each wire frame is capped at
 512 bytes in the trace and visibly marked if truncated. The full received payload
 is still parsed, within the framing size limit. Reports may contain a VIN and
-local network details; sharing is an explicit user action. There is no saved scan
-history in this prototype. Only the configured endpoint is retained in preferences.
+local network details; sharing is an explicit user action. Scan history is saved separately on the device.
 
 ## Settings and central database demo
 
@@ -186,15 +197,19 @@ website (not the Microsoft Store versions). With a free Apple ID, enable
 Developer Mode on the iPhone, trust the certificate under **Settings > General >
 VPN & Device Management**, and reinstall every 7 days.
 
-## History (historical data analytics)
+## History
 
-The **History** tab is a bare-minimum version of the Prototype document's flow:
-pick **Chart** (one reading over time) or **Text** (each scan session). Chart →
-**Chart options** (reading + 7D/30D/90D/1Y) → **Report** with average, highest,
-lowest and a Swift Charts line chart. Text → **Scan sessions**, newest first. Every
-finished scan is saved on the device (`HistoryData.swift`). Readings are labeled sample
-data ("Explore with sample history") until live drives are logged. No AI analysis,
-export or cloud sync yet.
+In **History**, choose a view and tap **Continue**. **Chart** shows a reading
+over time with its average, highest and lowest values. **Text** lists scan
+sessions newest first. History keeps up to 200 sessions, including failed
+and cancelled scans.
+A validated VIN is matched against real Garage profiles at scan time. Changing
+the active profile later leaves the saved association intact. Older records
+without vehicle or coverage data are marked as legacy scans.
+
+**Explore with sample history** supplies chart readings. Live monitoring does
+not record drives yet. Sample and real sessions currently share the retention
+limit, so loading examples can evict older entries ([BUG-004](../../../.ai/BUGS.md#bug-004)).
 
 ## Garage
 
@@ -219,6 +234,8 @@ saved VIN to NHTSA when opened. Warranty coverage remains labeled sample data.
 | `DocOtto/DocOttoApp.swift` | App entry and foreground lifecycle |
 | `DocOtto/ContentView.swift` | Connection setup, scan states, codes, log and share sheet |
 | `DocOtto/ScanViewModel.swift` | Scan ownership, typed progress, demo, cancellation and reports |
+| `../Diagnostics/.../GenericOBD.swift` | ELM327 protocol detection, VIN and per-mode fault results |
+| `../Diagnostics/.../LiveOBD.swift` | Sensor discovery, polling and decoding |
 | `../Diagnostics/.../HSFZ.swift` | Endpoint validation and incremental TCP framing |
 | `../Diagnostics/.../NetworkTCPByteStream.swift` | Native Network.framework connection |
 | `../Diagnostics/.../ENETTransport.swift` | Serialized allowlisted reads and bounded trace |
@@ -289,13 +306,3 @@ ECU addressing or code reads.
 
 The Swift framing implementation is original; no Scapy source or proprietary
 diagnostic database is bundled.
-
-## Universal OBD-II update (local, uncommitted)
-
-Connection now offers **Wi-Fi** or **Bluetooth LE**, with generic SAE J1979 / ELM327 as the Wi-Fi default. The Wi-Fi TCP host/port is configured manually (the often-used port 35000 is only a starting value; use your adapter's documentation). BLE discovery lists nearby devices and allows UART profiles FFE0/FFE1, Nordic UART, or user-entered GATT UUIDs. Detection alone does not establish compatibility. iOS cannot connect to ordinary Bluetooth Classic SPP ELM327 hardware through Core Bluetooth.
-
-Standard generic scans send adapter configuration (`ATZ`, `ATE0`, `ATL0`, `ATS0`, `ATH0`, `ATSP0`), OBD protocol probe `0100`, optional VIN `0902`, stored DTC `03`, pending DTC `07`, and permanent DTC `0A`. Results distinguish unavailable optional services from successful empty replies. They are emissions-related ECU reads, not complete-system scans, manufacturer-specific descriptions, ABS/airbag scans, code clearing or service resets. A no-data stored-code response is treated as an inconclusive scan rather than 'no faults'. All requests are read-only.
-
-**BMW MHD ENET (legacy)** remains a separate Wi-Fi protocol option with either automatic HSFZ gateway discovery (UDP 6811, subject to Apple's restricted entitlement) or a verified manual IP setup (TCP 6801, VIN `22 F1 90`, DTC `19 02 0C`). It does not use universal OBD-II requests, and raw BMW UDS codes are kept distinct from standardized OBD DTCs. **Do not assume MHD ENET firmware accepts ELM327 command strings**: select the BMW option for the existing MHD experiment until another documented MHD mode is verified.
-
-The simulator can exercise the synthetic generic scan. BLE device scanning and real ELM327 Wi-Fi/BLE compatibility require testing with actual hardware on a physical iPhone. The app never automatically selects arbitrary nearby devices or guesses LAN addresses. Local settings preserve the user's choice; no remote server or subscription is required.
