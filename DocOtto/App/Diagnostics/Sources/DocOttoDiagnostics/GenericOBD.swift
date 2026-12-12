@@ -188,25 +188,7 @@ public enum GenericOBD {
         let channel = try makeChannel()
         defer { channel.disconnect() }
         onStage(.connecting)
-        try Task.checkCancellation()
-        try await channel.connect()
-        let banner = try await channel.command("ATZ")
-        guard !banner.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !banner.contains("?") else {
-            throw DiagnosticError.adapter("The adapter did not answer the ELM327 reset command.")
-        }
-        for setup in ["ATE0", "ATL0", "ATS0", "ATH0", "ATSP0"] {
-            try Task.checkCancellation()
-            let answer = try await channel.command(setup)
-            guard answer.uppercased().components(separatedBy: .newlines)
-                .map({ $0.trimmingCharacters(in: .whitespaces) }).contains("OK") else {
-                throw DiagnosticError.adapter("ELM327 setup \(setup) failed: \(answer)")
-            }
-        }
-        let probe = try await channel.command("0100")
-        guard let available = try GenericOBD.messages(probe, echo: "0100") else {
-            throw DiagnosticError.malformedResponse("OBD-II vehicle did not respond to Mode 01.")
-        }
-        try GenericOBD.validateProbe(available)
+        _ = try await Self.prepare(channel)
 
         onStage(.readingVIN)
         let vin: String?
@@ -245,5 +227,28 @@ public enum GenericOBD {
         try Task.checkCancellation()
         return GenericOBDScan(startedAt: start, finishedAt: Date(), targetLabel: targetLabel,
                               vin: vin, storedCodes: stored, pendingCodes: pending, permanentCodes: permanent)
+    }
+
+    static func prepare(_ channel: any AdapterCommandChannel) async throws -> [[UInt8]] {
+        try Task.checkCancellation()
+        try await channel.connect()
+        let banner = try await channel.command("ATZ")
+        guard !banner.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !banner.contains("?") else {
+            throw DiagnosticError.adapter("The adapter did not answer the ELM327 reset command.")
+        }
+        for setup in ["ATE0", "ATL0", "ATS0", "ATH0", "ATSP0"] {
+            try Task.checkCancellation()
+            let answer = try await channel.command(setup)
+            guard answer.uppercased().components(separatedBy: .newlines)
+                .map({ $0.trimmingCharacters(in: .whitespaces) }).contains("OK") else {
+                throw DiagnosticError.adapter("ELM327 setup \(setup) failed: \(answer)")
+            }
+        }
+        let probe = try await channel.command("0100")
+        guard let available = try GenericOBD.messages(probe, echo: "0100") else {
+            throw DiagnosticError.malformedResponse("OBD-II vehicle did not respond to Mode 01.")
+        }
+        try GenericOBD.validateProbe(available)
+        return available
     }
 }
