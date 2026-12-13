@@ -6,6 +6,7 @@ These checks remain pending after the 2026-12-12 software review. Record the bui
 
 - [ ] Build in Xcode and run the simulator test target.
 - [ ] Verify that Garage labels the sample Civic and displays user-added vehicles correctly after relaunch ([BUG-008](BUGS.md#bug-008)).
+- [ ] Live dashboard: customize, save, relaunch and confirm the layout persists for each Garage vehicle. Confirm Cancel asks before discarding, the last widget can't be removed, sample readings stay labeled, and widgets clear the floating tab bar in both appearances.
 
 ## Stationary vehicle checks
 

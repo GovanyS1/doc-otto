@@ -33,6 +33,22 @@ Tap **Stop monitoring**, switch tabs or background the app to disconnect.
 A fault scan and a live session cannot run together. Samples stay in memory
 only. Physical ELM327 compatibility still needs verification.
 
+### Customizable dashboard
+
+Live shows readings as a customizable dashboard (Use Case #12). Each widget is
+one of the 16 readings. Tap the slider button to customize. You can move widgets
+earlier or later, make them wide or narrow, remove them, add hidden ones, or
+choose the **Default** or **Minimal** preset. Then tap **Save Layout** or
+**Cancel**. The last widget can't be removed, and cancelling with unsaved
+changes asks first.
+
+Each Garage vehicle keeps its own layout on the device. Switching vehicles in
+Garage discards unsaved layout changes. While monitoring, a widget for an
+unsupported sensor shows a dash and "Not supported by this car". The five-second
+stale rule still applies. Without monitoring, the widgets show synthetic values
+labeled **Sample readings · not from your vehicle**. They are never saved.
+Monitoring still polls every supported sensor, including hidden widgets.
+
 The supplied duck-and-wrench artwork is the app icon and the small logo in the
 home screen header. Its App Store icon export has a white opaque background and
 is built into the Xcode asset catalog, with no additional image dependencies.
@@ -253,6 +269,9 @@ trims and build dates.
 | `DocOtto/DocOttoApp.swift` | App entry and foreground lifecycle |
 | `DocOtto/ContentView.swift` | Connection setup, scan states, codes, log and share sheet |
 | `DocOtto/ScanViewModel.swift` | Scan ownership, typed progress, demo, cancellation and reports |
+| `DocOtto/LiveDataView.swift` | Live connection, monitoring controls and dashboard screen |
+| `DocOtto/DashboardLayout.swift` | Dashboard widget rules, value display and labeled sample readings |
+| `DocOtto/DashboardViewModel.swift` | Edit mode, Save/Cancel and per-vehicle layout storage |
 | `../Diagnostics/.../GenericOBD.swift` | ELM327 protocol detection, VIN and per-mode fault results |
 | `../Diagnostics/.../LiveOBD.swift` | Sensor discovery, polling and decoding |
 | `../Diagnostics/.../HSFZ.swift` | Endpoint validation and incremental TCP framing |
