@@ -11,7 +11,9 @@ The iOS branch includes the ELM327 Live tab and the reviewed scanner fixes throu
 
 ## Current behavior
 
-ELM327 over Wi-Fi or BLE supports generic emissions scans and [foreground live monitoring](work/add-read-only-elm327-mode-01-live-monitoring-to-ios.md). Live polls the supported subset of 16 standard readings. Samples are not saved to History. BMW ENET remains a separate Wi-Fi engine scan with a manual gateway option.
+ELM327 over Wi-Fi or BLE supports generic emissions scans and [foreground live monitoring](work/add-read-only-elm327-mode-01-live-monitoring-to-ios.md). Live polls the supported subset of 16 standard readings. Samples are not saved to History.
+
+Live now presents readings as the customizable dashboard (Use Case #12). Users can reorder, resize, add and remove widgets, apply Default or Minimal presets, and save or cancel with a discard prompt. Layouts are saved on the device for each Garage vehicle. Without monitoring, the dashboard shows labeled synthetic sample readings. The dashboard was written without a macOS build. Simulator build, tests and visual review are pending. BMW ENET remains a separate Wi-Fi engine scan with a manual gateway option.
 
 Scan results preserve per-category coverage, including partial replies. Once a real VIN is validated, the app keeps that identity for the current scan through cancellation or failure. History retains the original vehicle match. Unknown VINs stay unassigned. The demo uses synthetic data.
 
