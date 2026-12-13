@@ -234,6 +234,13 @@ lists campaigns for a model. Use **Check VIN on NHTSA.gov** for the agency's
 separate VIN-specific unrepaired-recall search. That link passes the full
 saved VIN to NHTSA when opened. Warranty coverage remains labeled sample data.
 
+Open **Garage → Vehicle overview → Service Bulletins** to search NHTSA
+manufacturer communications by model year, make and model. For a saved
+vehicle, the VIN lookup uses a partial VIN to fill those fields. Results
+show manufacturer summaries, and each communication links to its original
+documents when NHTSA provides them. Check each bulletin for the applicable
+trims and build dates.
+
 
 ## Implementation
 

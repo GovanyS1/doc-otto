@@ -5,7 +5,7 @@ import SwiftUI
 struct GarageView: View {
     @ObservedObject var store: GarageStore
 
-    private enum Route: Hashable { case overview, warrantyRecalls }
+    private enum Route: Hashable { case overview, warrantyRecalls, serviceBulletins }
 
     @State private var path: [Route] = []
     @State private var showingAddVehicle = false
@@ -34,9 +34,17 @@ struct GarageView: View {
             .navigationDestination(for: Route.self) { route in
                 switch route {
                 case .overview:
-                    VehicleOverviewView(vehicle: store.activeVehicle) { path.append(.warrantyRecalls) }
+                    VehicleOverviewView(
+                        vehicle: store.activeVehicle,
+                        onWarranty: { path.append(.warrantyRecalls) },
+                        onBulletins: { path.append(.serviceBulletins) }
+                    )
                 case .warrantyRecalls:
                     WarrantyRecallsView(vehicle: store.activeVehicle)
+                case .serviceBulletins:
+                    if let vehicle = store.activeVehicle {
+                        ServiceBulletinsView(vehicle: vehicle)
+                    }
                 }
             }
             .sheet(isPresented: $showingAddVehicle) {
@@ -147,6 +155,7 @@ private struct AddVehicleView: View {
 private struct VehicleOverviewView: View {
     let vehicle: VehicleProfile?
     let onWarranty: () -> Void
+    let onBulletins: () -> Void
 
     var body: some View {
         List {
@@ -167,7 +176,7 @@ private struct VehicleOverviewView: View {
                 Section("Vehicle care") {
                     Button("Warranty & Recalls", action: onWarranty)
                     placeholder("Repair log", "Placeholder — repair history will be added later.")
-                    placeholder("Service Bulletins", "Placeholder — bulletin retrieval will be added later.")
+                    Button("Service Bulletins", action: onBulletins)
                     placeholder("Service Manual", "Placeholder - service manuals will be added later.")
                     
                 }
