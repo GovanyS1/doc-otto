@@ -12,27 +12,25 @@ struct DocOttoApp: App {
         WindowGroup {
             TabView(selection: $selectedTab) {
                 ContentView(model: model, onOpenSettings: { selectedTab = .settings })
-                    .tabItem { Label("Scan", systemImage: "waveform.path.ecg") }
-                    .tag(AppTab.scan)
+                    .ottoTab(.scan)
 
                 LiveDataView(model: model)
-                    .tabItem { Label("Live", systemImage: "speedometer") }
-                    .tag(AppTab.live)
+                    .ottoTab(.live)
 
                 HistoryView(history: model.history)
-                .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
-                .tag(AppTab.history)
+                    .ottoTab(.history)
 
                 GarageView(store: model.garage)
-                .tabItem { Label("Garage", systemImage: "car") }
-                .tag(AppTab.garage)
+                    .ottoTab(.garage)
 
                 PrototypeSettingsView(model: model)
-                .tabItem { Label("Settings", systemImage: "gearshape") }
-                .tag(AppTab.settings)
+                    .ottoTab(.settings)
             }
-                // SwiftUI supplies the native floating Liquid Glass tab bar on
-                // iOS 26+ and a standard system tab bar on earlier versions.
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if !AppTab.usesNativeGlass {
+                        FloatingTabBar(selection: $selectedTab)
+                    }
+                }
                 .tint(OttoTheme.accent)
                 .environmentObject(settings)
                 .environmentObject(model.garage)
@@ -57,12 +55,99 @@ struct DocOttoApp: App {
     }
 }
 
-private enum AppTab: Hashable {
-    case scan
-    case live
-    case history
-    case garage
-    case settings
+private enum AppTab: String, CaseIterable {
+    case scan = "Scan"
+    case live = "Live"
+    case history = "History"
+    case garage = "Garage"
+    case settings = "Settings"
+
+    static var usesNativeGlass: Bool {
+        #if compiler(>=6.2)
+        if #available(iOS 26, *) { return true }
+        #endif
+        return false
+    }
+
+    var symbol: String {
+        switch self {
+        case .scan: return "waveform.path.ecg"
+        case .live: return "speedometer"
+        case .history: return "clock.arrow.circlepath"
+        case .garage: return "car"
+        case .settings: return "gearshape"
+        }
+    }
+}
+
+private extension View {
+    func ottoTab(_ tab: AppTab) -> some View {
+        self.toolbar(AppTab.usesNativeGlass ? .automatic : .hidden, for: .tabBar)
+            .tabItem { Label(tab.rawValue, systemImage: tab.symbol) }
+            .tag(tab)
+    }
+}
+
+// Keep the system TabView and its navigation stacks on older SDKs and devices.
+private struct FloatingTabBar: View {
+    @Binding var selection: AppTab
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Namespace private var highlight
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(AppTab.allCases, id: \.self) { tab in
+                let active = selection == tab
+                Button {
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
+                        selection = tab
+                    }
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: tab.symbol)
+                            .font(.system(size: 22, weight: .medium))
+                            .frame(height: 24)
+                        Text(tab.rawValue)
+                            .font(.caption2.weight(.medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
+                    .foregroundStyle(active ? OttoTheme.accent : Color.primary)
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .background {
+                        if active {
+                            Capsule()
+                                .fill(Color.black.opacity(reduceTransparency ? 1 : 0.85))
+                                .matchedGeometryEffect(id: "selection", in: highlight)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(tab.rawValue))
+                .accessibilityAddTraits(active ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .background {
+            if reduceTransparency {
+                Capsule().fill(Color(uiColor: .secondarySystemBackground))
+            } else {
+                Capsule().fill(.regularMaterial)
+            }
+        }
+        .overlay {
+            Capsule().strokeBorder(
+                LinearGradient(colors: [.white.opacity(0.32), .primary.opacity(0.06), .white.opacity(0.18)],
+                               startPoint: .top, endPoint: .bottom), lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.14), radius: 8, y: 3)
+        .frame(maxWidth: 540)
+        .padding(.horizontal, 18)
+        .padding(.bottom, 6)
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    }
 }
 
 private struct LiveDataView: View {

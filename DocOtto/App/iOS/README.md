@@ -7,6 +7,14 @@ or choose BMW MHD ENET for raw engine faults. Both paths are read-only.
 See the [current handoff](../../../.ai/CURRENT.md) and [device checklist](../../../.ai/VALIDATION.md).
 Physical iPhone compatibility remains unverified for both paths.
 
+## Floating tabs
+
+Build with Xcode 26 or newer for the native Liquid Glass tab bar on iOS 26+.
+The unsigned IPA workflow selects Xcode 26.3. Earlier devices and older build
+toolchains use a translucent capsule with the same five destinations. Check
+Scan, Live, History, Garage and Settings in both appearances. Confirm that
+leaving Live stops monitoring and that each screen scrolls clear of the bar.
+
 ## Live data with ELM327
 
 Open **Live**, tap the connection row, and select **Universal OBD-II (ELM327)**

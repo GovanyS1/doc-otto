@@ -10,6 +10,14 @@ struct NHTSARecallClientTests {
         #expect(NHTSARecallClient.vehicleLookupURL(vin: "SAMPLEVIN2020CIVIC") == nil)
     }
 
+    @Test func officialSearchOpensSavedVINOrFallsBackToManualEntry() throws {
+        let base = "https://www.nhtsa.gov/recalls"
+        let url = try #require(NHTSARecallClient.officialRecallURL(vin: "1hgcm82633a004352"))
+        #expect(url.absoluteString == base + "?vymm=1HGCM82633A004352")
+        #expect(NHTSARecallClient.officialRecallURL(vin: nil)?.absoluteString == base)
+        #expect(NHTSARecallClient.officialRecallURL(vin: "SAMPLEVIN2020CIVIC")?.absoluteString == base)
+    }
+
     @Test func searchEncodesModelNamesWithSpacesAndPlusSigns() throws {
         let vehicle = try #require(RecallVehicle(year: " 1998 ", make: " Honda ", model: "EV Plus+"))
         let url = try #require(NHTSARecallClient.recallLookupURL(for: vehicle))

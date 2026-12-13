@@ -116,7 +116,12 @@ struct NHTSARecallClient {
     }
 
     static func officialRecallURL(vin: String?) -> URL? {
-        let query = vin.map { [URLQueryItem(name: "vin", value: $0)] } ?? []
+        // NHTSA's recall search uses vymm for both VIN and model searches.
+        var query: [URLQueryItem] = []
+        if let vin = vin?.uppercased(), VINValidation.error(for: vin) == nil,
+           VINValidation.sanitize(vin) == vin {
+            query = [URLQueryItem(name: "vymm", value: vin)]
+        }
         return url(host: "www.nhtsa.gov", path: "/recalls", query: query)
     }
 

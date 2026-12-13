@@ -36,8 +36,16 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Show Xcode version
-        run: xcodebuild -version
+      # Native floating tabs require linking against the iOS 26 SDK.
+      - name: Select Xcode 26 for Liquid Glass
+        run: |
+          set -euo pipefail
+          developer=/Applications/Xcode_26.3.app/Contents/Developer
+          test -d "$developer"
+          export DEVELOPER_DIR="$developer"
+          echo "DEVELOPER_DIR=$developer" >> "$GITHUB_ENV"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
 
       - name: Build app (no code signing)
         run: |
