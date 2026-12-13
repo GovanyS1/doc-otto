@@ -3,6 +3,20 @@ import Testing
 @testable import DocOtto
 
 struct NHTSABulletinClientTests {
+    @Test func filtersAllBulletinsBeforeLimitingVisibleRows() {
+        let results = (1...12).map { id in
+            NHTSABulletin(id: id, manufacturerCommunicationNumber: "TSB-#" + String(id),
+                          subject: "Inspection", summary: id > 10 ? "Oil leak" : nil,
+                          communicationDate: nil, components: id == 12 ? [.init(name: "Engine")] : nil)
+        }
+        #expect(NHTSABulletin.filtered(results, by: "  OIL  ").map(\.id) == [11, 12])
+        #expect(NHTSABulletin.filtered(results, by: "engine").map(\.id) == [12])
+        #expect(NHTSABulletin.filtered(results, by: "tsb-#11").map(\.id) == [11])
+        #expect(NHTSABulletin.filtered(results, by: "inspection").count == 12)
+        #expect(NHTSABulletin.filtered(results, by: "  ").count == 12)
+        #expect(NHTSABulletin.filtered(results, by: "brakes").isEmpty)
+    }
+
     @Test func searchesAllPagesAndDeduplicatesAcrossVariants() async throws {
         let client = NHTSABulletinClient { url in
             let query = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)

@@ -25,6 +25,16 @@ struct NHTSABulletin: Decodable, Identifiable {
         return String(localized: "NHTSA communication \(id)")
     }
 
+    static func filtered(_ bulletins: [Self], by query: String) -> [Self] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { return bulletins }
+        return bulletins.filter { bulletin in
+            let fields = [bulletin.title, bulletin.summary, bulletin.manufacturerCommunicationNumber, String(bulletin.id)]
+            return fields.contains { $0?.localizedStandardContains(term) == true }
+                || bulletin.components?.contains { $0.name.localizedStandardContains(term) } == true
+        }
+    }
+
     var date: Date? {
         communicationDate.flatMap { try? Date.ISO8601FormatStyle().parse($0) }
     }

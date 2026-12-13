@@ -20,6 +20,8 @@ struct ServiceBulletinsView: View {
     @State private var model: String
     @State private var request: Request?
     @State private var state = BulletinResultsSection.State.idle
+    @State private var query = ""
+    @State private var visibleLimit = BulletinResultsSection.batchSize
 
     init(vehicle: VehicleProfile) {
         let details = vehicle.recallVehicle
@@ -36,7 +38,7 @@ struct ServiceBulletinsView: View {
                 lookupVIN: savedVIN.map { vin in { start(.savedVIN(vin)) } },
                 search: { start(.vehicle($0)) }
             )
-            BulletinResultsSection(state: state)
+            BulletinResultsSection(state: state, query: $query, visibleLimit: $visibleLimit)
         }
         .navigationTitle("Service Bulletins")
         .navigationBarTitleDisplayMode(.inline)
@@ -48,6 +50,8 @@ struct ServiceBulletinsView: View {
 
     private func start(_ lookup: Lookup) {
         guard request == nil else { return }
+        query = ""
+        visibleLimit = BulletinResultsSection.batchSize
         state = .loading
         request = Request(lookup: lookup)
     }
@@ -127,7 +131,10 @@ private struct BulletinResultsSection: View {
         case unavailable
     }
 
+    static let batchSize = 10
     let state: State
+    @Binding var query: String
+    @Binding var visibleLimit: Int
 
     var body: some View {
         switch state {
@@ -140,11 +147,30 @@ private struct BulletinResultsSection: View {
         case .unavailable:
             Section { Text("The NHTSA lookup didn’t finish. Check your connection and try again.") }
         case let .results(vehicle, bulletins):
+            let matches = NHTSABulletin.filtered(bulletins, by: query)
             Section {
                 if bulletins.isEmpty {
                     Text("NHTSA returned no manufacturer communications for this search. Check the model year, make and model.")
                 } else {
-                    ForEach(bulletins) { bulletin in
+                    HStack {
+                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                        TextField("Filter bulletins by keyword or ID", text: $query)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .onChange(of: query) { _ in visibleLimit = Self.batchSize }
+                        if !query.isEmpty {
+                            Button { query = "" } label: {
+                                Image(systemName: "xmark.circle.fill")
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Clear filter")
+                        }
+                    }
+                    if matches.isEmpty {
+                        Text("No matching bulletins. Try another keyword or clear the filter.")
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(matches.prefix(visibleLimit)) { bulletin in
                         NavigationLink {
                             BulletinDetailView(bulletin: bulletin)
                         } label: {
@@ -161,6 +187,19 @@ private struct BulletinResultsSection: View {
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
+                            }
+                        }
+                    }
+                    if visibleLimit < matches.count {
+                        Button {
+                            visibleLimit += Self.batchSize
+                        } label: {
+                            HStack {
+                                Text("Load more")
+                                Spacer()
+                                Text("\(visibleLimit) of \(matches.count) shown")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
                             }
                         }
                     }

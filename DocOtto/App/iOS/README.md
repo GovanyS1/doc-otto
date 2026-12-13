@@ -237,7 +237,11 @@ saved VIN to NHTSA when opened. Warranty coverage remains labeled sample data.
 Open **Garage → Vehicle overview → Service Bulletins** to search NHTSA
 manufacturer communications by model year, make and model. For a saved
 vehicle, the VIN lookup uses a partial VIN to fill those fields. Results
-show manufacturer summaries, and each communication links to its original
+appear newest first in groups of 10. Tap **Load more** to reveal the next
+group without repeating the search. Filter all results, including hidden
+rows, by title, summary, component, bulletin number or NHTSA ID. The filter
+runs locally and does not search document contents. Each result shows
+a summary when available and links to its original
 documents when NHTSA provides them. Check each bulletin for the applicable
 trims and build dates.
 
