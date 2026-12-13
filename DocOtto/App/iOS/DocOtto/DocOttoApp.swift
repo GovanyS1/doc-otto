@@ -161,21 +161,25 @@ private struct LiveDataView: View {
         NavigationStack {
             List {
                 Section {
-                    Button { showConnection = true } label: {
-                        HStack {
-                            Image(systemName: model.medium == .wifi ? "wifi" : "antenna.radiowaves.left.and.right")
-                            VStack(alignment: .leading) {
-                                Text(isELM ? "ELM327 connection" : "BMW ENET selected")
-                                Text(model.connectionSummary).font(.caption).foregroundStyle(.secondary)
+                    if model.demoMode {
+                        DemoModeLabel()
+                    } else {
+                        Button { showConnection = true } label: {
+                            HStack {
+                                Image(systemName: model.medium == .wifi ? "wifi" : "antenna.radiowaves.left.and.right")
+                                VStack(alignment: .leading) {
+                                    Text(isELM ? "ELM327 connection" : "BMW ENET selected")
+                                    Text(model.connectionSummary).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").font(.caption)
                             }
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.caption)
                         }
+                        .disabled(model.isScanning || model.isLive)
                     }
-                    .disabled(model.isScanning || model.isLive)
                     if model.isScanning {
                         Text("Finish the fault scan before starting live data.")
-                    } else if !isELM || !model.hasConnection {
+                    } else if !model.demoMode && (!isELM || !model.hasConnection) {
                         Text("Select a Bluetooth LE adapter or choose Universal OBD-II (ELM327) over Wi-Fi.")
                     } else {
                         Button {
@@ -225,7 +229,7 @@ private struct LiveDataView: View {
                     } footer: {
                         Text("A dash means the reading is missing, ambiguous or more than five seconds old.")
                     }
-                } else if isELM && model.hasConnection {
+                } else if !model.demoMode && isELM && model.hasConnection {
                     Section("Before connecting") {
                         Text("Turn on the ignition and connect to your adapter. Only sensors supported by your vehicle will appear.")
                     }

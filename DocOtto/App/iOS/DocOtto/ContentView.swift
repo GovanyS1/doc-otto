@@ -33,9 +33,12 @@ struct ContentView: View {
                         .frame(width: 58, height: 58)
                         .clipShape(RoundedRectangle(cornerRadius: 14))
                         .accessibilityLabel("Doc Otto")
-                        .padding(.bottom, garage.activeVehicle == nil ? 52 : 20)
+                        .padding(.bottom, garage.activeVehicle == nil && !model.demoMode ? 52 : 20)
 
-                    if let vehicle = garage.activeVehicle {
+                    if model.demoMode {
+                        DemoModeLabel()
+                            .padding(.bottom, 32)
+                    } else if let vehicle = garage.activeVehicle {
                         ActiveVehicleCard(vehicle: vehicle, scanned: model.scanDetails?.vehicle, demo: model.isDemo)
                             .padding(.bottom, 32)
                     }
@@ -86,7 +89,7 @@ struct ContentView: View {
     private func scanTapped() {
         if model.isScanning {
             model.cancel()
-        } else if model.hasConnection {
+        } else if model.demoMode || model.hasConnection {
             model.startScan()
         } else {
             // Only first-time adapter configuration needs another screen.
@@ -185,6 +188,14 @@ private struct DiagnosticCodeRow: View {
     }
 }
 
+struct DemoModeLabel: View {
+    var body: some View {
+        Label("Demo mode · Simulated vehicle", systemImage: "play.circle.fill")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(OttoTheme.amber)
+    }
+}
+
 /// Secondary diagnostic utilities stay available without appearing on Scan.
 struct PrototypeSettingsView: View {
     @ObservedObject var model: ScanViewModel
@@ -215,8 +226,19 @@ struct PrototypeSettingsView: View {
                                 .foregroundStyle(.tertiary)
                         }
                     }
-                    .disabled(model.isScanning)
+                    .disabled(model.isScanning || model.demoMode)
                     .accessibilityIdentifier("connectionSettings")
+
+                    Toggle(isOn: Binding(get: { model.demoMode }, set: { model.setDemoMode($0) })) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Demo mode")
+                            Text("Try Scan and Live without an adapter. Practice scans stay out of History. Switching modes clears the current result.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .disabled(model.isScanning)
+                    .accessibilityIdentifier("demoMode")
                 }
 
                 if model.canExport {

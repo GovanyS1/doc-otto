@@ -15,6 +15,14 @@ toolchains use a translucent capsule with the same five destinations. Check
 Scan, Live, History, Garage and Settings in both appearances. Confirm that
 leaving Live stops monitoring and that each screen scrolls clear of the bar.
 
+## Demo mode
+
+Enable **Settings → Scanner → Demo mode** to try the app without an adapter.
+Tap **Scan now** for simulated stored P0133 and pending P0420 codes, or
+**Live → Start monitoring** for 16 simulated sensors. Switching modes clears
+the current result and keeps your adapter settings. Practice scans do not
+enter History. Demo mode turns off when the app process restarts.
+
 ## Live data with ELM327
 
 Open **Live**, tap the connection row, and select **Universal OBD-II (ELM327)**

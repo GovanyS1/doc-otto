@@ -76,6 +76,8 @@ final class ScanViewModel: ObservableObject {
     @Published private(set) var result: EngineScan?
     @Published private(set) var genericResult: GenericOBDScan?
     @Published private(set) var errorMessage: String?
+    // Session-only preference. isDemo describes the last scan, including --demo.
+    @Published private(set) var demoMode = false
     @Published private(set) var isDemo = false
     @Published private(set) var events: [ScanLogEntry] = []
     @Published private(set) var startedAt: Date?
@@ -222,7 +224,14 @@ final class ScanViewModel: ObservableObject {
         self.customWithResponse = withResponse
     }
 
+    func setDemoMode(_ enabled: Bool) {
+        guard enabled != demoMode, !isScanning else { return }
+        reset()
+        demoMode = enabled
+    }
+
     func startScan() {
+        if demoMode { return startDemo() }
         guard !isScanning, !isLive else { return }
         let run = begin(demo: false)
         do {
@@ -480,7 +489,12 @@ final class ScanViewModel: ObservableObject {
         guard !isScanning, !isLive else { return }
         liveError = nil
         do {
-            let channel = try channelFactory(elmConnection())
+            let channel: any AdapterCommandChannel
+            if demoMode {
+                channel = DemoOBDChannel(delayNanoseconds: 0)
+            } else {
+                channel = try channelFactory(elmConnection())
+            }
             let run = UUID()
             liveChannel = channel
             liveRun = run
@@ -671,6 +685,8 @@ final class ScanViewModel: ObservableObject {
         finishedAt = date
         scanDetails = details
         phase = outcome
+        // Practice sessions must not displace saved scans in the capped history.
+        guard !demoMode else { return }
         history.record(date: date, codes: codes, sample: isDemo, details: details)
     }
 
@@ -772,7 +788,10 @@ private final class DemoOBDChannel: AdapterCommandChannel {
         switch text {
         case "ATZ": return "ELM327 demo"
         case "ATE0", "ATL0", "ATS0", "ATH0", "ATSP0": return "OK"
-        case "0100": return "4100BE3FA813"
+        // Supported Mode 01 PIDs, including continuation bits for the next blocks.
+        case "0100": return "41001FBF8001"
+        case "0120": return "412000020001"
+        case "0140": return "414040000010"
         case "ATDPN": return "A3" // Simulated legacy protocol.
         case "0902":
             return ([0x49, 0x02, 0x01] + Array("00000000000000001".utf8))
@@ -780,8 +799,44 @@ private final class DemoOBDChannel: AdapterCommandChannel {
         case "03": return "4301330000"  // P0133, stored
         case "07": return "4704200000"  // P0420, pending
         case "0A": return "4A0000"       // No permanent codes in this sample
-        default: throw DiagnosticError.invalidConfiguration("Unknown demo request.")
+        default:
+            guard text.hasPrefix("01"), let id = UInt8(text.dropFirst(2), radix: 16),
+                  let pid = LivePID(rawValue: id) else {
+                throw DiagnosticError.invalidConfiguration("Unknown demo request.")
+            }
+            return sensorReply(pid)
         }
+    }
+
+    private let started = ProcessInfo.processInfo.systemUptime
+
+    // A repeating drive cycle. Encode raw Mode 01 bytes so the regular decoder,
+    // polling interval, units and stale-reading rules all apply in demo mode.
+    private func sensorReply(_ pid: LivePID) -> String {
+        let seconds = ProcessInfo.processInfo.systemUptime - started
+        let pace = (1 - cos(seconds / 4)) / 2
+        let load = 0.15 + 0.55 * pace + 0.1 * sin(seconds / 2)
+        let raw: Double
+        switch pid {
+        case .rpm: raw = (780 + 2200 * pace + 40 * sin(seconds)) * 4
+        case .speed: raw = 92 * pace
+        case .coolant: raw = 130 + 3 * sin(seconds / 9)
+        case .voltage: raw = 14000 + 180 * sin(seconds)
+        case .load: raw = load * 255
+        case .throttle: raw = 20 + load * 160
+        case .intake: raw = 72 - 5 * pace
+        case .oil: raw = 138 + 4 * sin(seconds / 12)
+        case .manifold: raw = 25 + 75 * load
+        case .airflow: raw = 100 * (3 + 48 * pace * load)
+        case .fuel: raw = 169
+        case .timing: raw = 2 * (64 + 10 + 22 * pace)
+        case .shortTrim1: raw = 128 + 5 * sin(seconds)
+        case .longTrim1: raw = 130
+        case .shortTrim2: raw = 127 + 4 * cos(seconds)
+        case .longTrim2: raw = 126
+        }
+        let wide = pid == .rpm || pid == .voltage || pid == .airflow
+        return String(format: wide ? "41%02X%04X" : "41%02X%02X", Int(pid.rawValue), Int(raw.rounded()))
     }
 
     func disconnect() { closed = true }

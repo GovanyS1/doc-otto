@@ -190,6 +190,43 @@ final class ScanViewModelTests: XCTestCase {
         XCTAssertEqual(model.host, "192.168.4.2")
     }
 
+    func testDemoModeRunsScanAndLiveWithoutHardware() async throws {
+        let storage = defaults()
+        let model = ScanViewModel(defaults: storage, demoDelayNanoseconds: 0, channelFactory: { _ in
+            XCTFail("Demo must bypass the adapter")
+            throw DiagnosticError.disconnected
+        })
+        useManualBMW(model)
+        XCTAssertFalse(model.demoMode)
+        XCTAssertFalse(model.hasConnection)
+        model.setDemoMode(true)
+        model.startScan()
+        model.setDemoMode(false)
+        XCTAssertTrue(model.demoMode)
+        try await waitFor { !model.isScanning }
+        XCTAssertEqual(model.phase, .complete)
+        XCTAssertEqual(model.genericResult?.codes.map(\.code), ["P0133", "P0420"])
+        XCTAssertNil(model.scanDetails?.vehicle)
+        XCTAssertTrue(model.history.sessions.isEmpty)
+        XCTAssertEqual(try report(model)["source"] as? String, "demo")
+
+        model.startLive()
+        try await waitFor { model.readings.count == LivePID.allCases.count }
+        XCTAssertEqual(model.sensors, LivePID.allCases)
+        let first = try XCTUnwrap(model.readings[.rpm]?.value)
+        try await waitFor { model.readings[.rpm]?.value != first }
+        XCTAssertTrue(model.isLive)
+        XCTAssertNil(model.liveError)
+        model.setDemoMode(false)
+        XCTAssertFalse(model.isLive)
+        XCTAssertTrue(model.readings.isEmpty)
+        XCTAssertNil(model.scanDetails)
+        XCTAssertFalse(model.isDemo)
+        XCTAssertEqual(model.wifiProtocol, .bmwENET)
+        model.startLive()
+        XCTAssertNotNil(model.liveError)
+    }
+
     func testDemoNeverCreatesNetworkTransportAndIsExplicitInReport() async throws {
         var creations = 0
         let model = ScanViewModel(defaults: defaults(), demoDelayNanoseconds: 0, transportFactory: { _, _ in
