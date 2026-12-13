@@ -55,13 +55,18 @@ The iOS app stores connection preferences, Garage profiles and scan history loca
 - Shared-core tests include a native TCP loopback gateway; app tests cover state, cancellation and export. Software tests do not establish physical iPhone/MHD compatibility.
 - The generic ELM327 scanner shares the app and scan model with BMW ENET. The two paths use separate request formats and decoders.
 
-## iOS Garage Recall Lookup
+## iOS Garage Recall and Bulletin Lookup
 
 The iOS Garage keeps the NHTSA client separate from local vehicle storage and
 the OBD scan transport. It requests current campaigns by model year, make and
 model on user action. Optional vPIC decoding omits the check digit and serial
 number. Campaigns have model-level scope. The official NHTSA web link provides
 VIN-specific status, and only that user-initiated link sends the full saved VIN.
+
+Service Bulletins queries the NHTSA vehicle endpoint for manufacturer
+communications by model year, make and model. The client deduplicates records
+across vehicle variants by NHTSA ID. It requests original document links when
+the user opens a communication.
 
 ## Native Bluetooth Diagnostic Logic
 

@@ -15,7 +15,7 @@ ELM327 over Wi-Fi or BLE supports generic emissions scans and [foreground live m
 
 Scan results preserve per-category coverage, including partial replies. Once a real VIN is validated, the app keeps that identity for the current scan through cancellation or failure. History retains the original vehicle match. Unknown VINs stay unassigned. The demo uses synthetic data.
 
-Garage can request NHTSA model-level campaigns using year, make and model. Optional vPIC lookup uses a partial VIN. Opening the official VIN-specific link sends the full saved VIN. Warranty data is illustrative.
+Garage can request NHTSA recall campaigns and manufacturer communications by year, make and model. Service Bulletins links to original documents hosted by NHTSA. Optional vPIC lookup uses a partial VIN. Opening the official VIN-specific link sends the full saved VIN. Warranty data is illustrative.
 
 ## Other platforms and open decisions
 

@@ -132,7 +132,7 @@ struct NHTSARecallClient {
         return response.results.filter { seen.insert($0.id).inserted }
     }
 
-    private func fetch(_ url: URL) async throws -> (Data, Int) {
+    func fetch(_ url: URL) async throws -> (Data, Int) {
         var request = URLRequest(url: url, timeoutInterval: 20)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let (data, response) = try await URLSession.shared.data(for: request)
@@ -140,7 +140,7 @@ struct NHTSARecallClient {
         return (data, http.statusCode)
     }
 
-    private static func url(host: String, path: String, query: [URLQueryItem]) -> URL? {
+    static func url(host: String, path: String, query: [URLQueryItem]) -> URL? {
         var components = URLComponents()
         components.scheme = "https"
         components.host = host
