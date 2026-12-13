@@ -5,6 +5,7 @@ import SwiftUI
 struct DocOttoApp: App {
     @StateObject private var model = ScanViewModel()
     @StateObject private var settings = AppSettings()
+    @StateObject private var auth = AuthStore()
     @Environment(\.scenePhase) private var scenePhase
     @State private var selectedTab: AppTab = .scan
 
