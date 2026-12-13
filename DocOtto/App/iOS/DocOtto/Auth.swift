@@ -1,28 +1,5 @@
 import SwiftUI
 
-// ===========================================================================
-// Doc Otto iOS login / sign-up (port of the Android version).
-//
-// Written against the updated iOS project. It REUSES what is already there:
-//   - AppSettings.databaseKey / saveDatabaseKey  -> the Supabase publishable key
-//   - KeychainStore (in AppSettings.swift)       -> encrypted storage for the session
-//   - SupabaseDemoClient.projectURL              -> the Supabase project address
-//   - OttoTheme (in ContentView.swift)           -> colors
-//
-// Everything is in ONE file because on Windows you cannot use Xcode's
-// "Add Files" button: each new file means hand-editing project.pbxproj.
-//
-// Sections:
-//   1. AuthSession / AuthError / SignUpResult - plain data types
-//   2. AuthClient     - talks to Supabase Auth over HTTPS
-//   3. AuthValidation - on-device input checks
-//   4. AuthStore      - what the UI watches ("who is logged in?")
-//   5. AuthView       - the login / create account / reset screen
-//   6. AccountSection - "Signed in as ... / Sign out" row for Settings
-// ===========================================================================
-
-// MARK: - 1. Data types
-
 /// Everything we remember about a signed-in user. Codable so it can be saved as JSON.
 struct AuthSession: Codable, Equatable {
     var accessToken: String     // short-lived proof of login (about 1 hour)
