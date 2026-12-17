@@ -17,6 +17,7 @@ struct LiveDataView: View {
     @State private var showConnection = false
 
     private var isELM: Bool { model.medium == .bluetooth || model.wifiProtocol == .standard }
+    private var isDemoMonitoring: Bool { model.demoMode && model.isLive }
 
     var body: some View {
         NavigationStack {
@@ -66,6 +67,17 @@ struct LiveDataView: View {
             }
             .background(OttoTheme.background)
             .toolbar(.hidden, for: .navigationBar)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if isDemoMonitoring {
+                    // Keep Stop available while scrolling or editing the dashboard.
+                    monitoringButton
+                        .frame(maxWidth: 600)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity)
+                        .background(.bar)
+                }
+            }
             .safeAreaInset(edge: .bottom) {
                 if dashboard.isEditing {
                     editBar
@@ -119,7 +131,20 @@ struct LiveDataView: View {
         }
     }
 
-    /// Connection row and Start/Stop monitoring, with the same rules as before.
+    private var monitoringButton: some View {
+        Button {
+            if model.isLive { model.stopLive() } else { model.startLive() }
+        } label: {
+            Label(model.isLive ? "Stop monitoring" : "Start monitoring",
+                  systemImage: model.isLive ? "stop.fill" : "play.fill")
+                .frame(maxWidth: .infinity, minHeight: 32)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(model.isLive ? Color.red : OttoTheme.accent)
+        .accessibilityIdentifier(model.isLive ? "stopLiveMonitoring" : "startLiveMonitoring")
+    }
+
+    /// Connection row and monitoring controls.
     private var connectionCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             if model.demoMode {
@@ -154,16 +179,8 @@ struct LiveDataView: View {
                 Text("Select a Bluetooth LE adapter or choose Universal OBD-II (ELM327) over Wi-Fi.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-            } else {
-                Button {
-                    if model.isLive { model.stopLive() } else { model.startLive() }
-                } label: {
-                    Label(model.isLive ? "Stop monitoring" : "Start monitoring",
-                          systemImage: model.isLive ? "stop.fill" : "play.fill")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(model.isLive ? Color.red : OttoTheme.accent)
+            } else if !isDemoMonitoring {
+                monitoringButton
 
                 if !model.demoMode && !model.isLive {
                     Text("Turn on the ignition and connect to your adapter. Widgets for sensors your vehicle doesn't support will show a dash.")

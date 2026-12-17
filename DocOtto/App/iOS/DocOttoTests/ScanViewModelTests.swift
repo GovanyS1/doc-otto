@@ -217,6 +217,16 @@ final class ScanViewModelTests: XCTestCase {
         try await waitFor { model.readings[.rpm]?.value != first }
         XCTAssertTrue(model.isLive)
         XCTAssertNil(model.liveError)
+
+        model.stopLive()
+        XCTAssertFalse(model.isLive)
+        XCTAssertTrue(model.demoMode, "Stopping monitoring must not exit Demo mode.")
+        XCTAssertTrue(model.sensors.isEmpty)
+        XCTAssertTrue(model.readings.isEmpty)
+        model.startLive()
+        try await waitFor { model.readings[.rpm] != nil }
+        XCTAssertTrue(model.isLive)
+
         model.setDemoMode(false)
         XCTAssertFalse(model.isLive)
         XCTAssertTrue(model.readings.isEmpty)
