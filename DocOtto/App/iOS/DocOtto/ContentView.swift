@@ -247,7 +247,8 @@ struct PrototypeSettingsView: View {
                         Button("Share report", action: shareReport)
                     }
                 }
-
+                
+                AccountSection()
                 DisplaySettingsSection()
                 UnitsSettingsSection()
                 DeveloperSettingsSection()

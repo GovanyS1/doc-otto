@@ -5,6 +5,7 @@ import SwiftUI
 struct DocOttoApp: App {
     @StateObject private var model = ScanViewModel()
     @StateObject private var settings = AppSettings()
+    @StateObject private var auth = AuthStore()
     @Environment(\.scenePhase) private var scenePhase
     @State private var selectedTab: AppTab = .scan
 
@@ -35,6 +36,9 @@ struct DocOttoApp: App {
                 .environmentObject(settings)
                 .environmentObject(model.garage)
                 .preferredColorScheme(settings.appearance.colorScheme)
+                .environmentObject(auth)
+                .fullScreenCover(isPresented: Binding(get: { auth.session == nil }, set: { _ in })) {AuthView(auth: auth, settings: settings)}
+                .task { await auth.refreshIfNeeded(apiKey: settings.databaseKey) }
                 .onAppear { settings.applyScreenAwake() }
                 .onChange(of: selectedTab) { tab in
                     if tab != .live { model.stopLive() }
